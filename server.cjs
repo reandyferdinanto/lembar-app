@@ -182,9 +182,6 @@ app.get('/api/docs/:id/export/:format',async(req,res)=>{
   const bytes=await engine.exportFile(req.doc,f,layout);
   res.attachment(path.parse(req.doc.name).name+(layout==='positioned'?' - tata letak editable':visual?' - format asli':'')+'.'+f).send(Buffer.from(bytes));
 });
-const themeRoot=process.env.THEME_ROOT||path.resolve(__dirname,'../bot-po-ui/public');
-app.use('/theme/css',express.static(path.join(themeRoot,'assets/css')));
-app.use('/theme/icons',express.static(path.join(themeRoot,'vendor/bootstrap-icons')));
 app.use(express.static(path.join(__dirname,'public')));
 app.use((err,req,res,next)=>res.status(err.status||400).json({error:err.code==='LIMIT_FILE_SIZE'?'Maksimal 15 MB per berkas.':err.message}));
 app.listen(port,process.env.HOST||'127.0.0.1',()=>console.log('Lembar OCR: '+origin));

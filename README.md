@@ -1,17 +1,17 @@
 # Lembar OCR
 
-Aplikasi OCR lokal untuk Finance, Pajak, Gudang, dan Data Entry. Node.js 24+, SQLite, W3Admin. Akun baru mendapatkan 10 halaman uji coba. Tiap akun memiliki dokumen privat. Paket Pro memakai kuota per bulan kalender UTC.
+Aplikasi OCR lokal untuk Finance, Pajak, Gudang, dan Data Entry. Node.js 24+, SQLite, tanpa build step. Akun baru mendapatkan 10 halaman uji coba. Tiap akun memiliki dokumen privat. Paket Pro memakai kuota per bulan kalender UTC.
 
 ## Menjalankan di Windows
 
-Jalankan dari folder lembar-ocr.
+Aplikasi ini mandiri: semua dependensi runtime dan aset tema sudah ada di repo ini. Tidak perlu folder `bot-po-whatsapp` atau `bot-po-ui`.
 
 ```powershell
 npm.cmd ci
 npm.cmd start
 ```
 
-Buka http://localhost:4178 dan pilih Daftar. Sumber tema diambil dari ../bot-po-ui/public. Pembaca PDF dan generator Word memakai modul serta instalasi node_modules di ../bot-po-whatsapp. BOT_ROOT dan THEME_ROOT bisa mengarahkan ke lokasi lain. File database dan cache bahasa tersimpan di data/. Cadangkan folder data secara privat. Proses antrean mendukung satu instance aplikasi.
+Buka http://localhost:4178 dan pilih Daftar. Butuh Node.js 24 atau lebih baru. File database dan cache bahasa tersimpan di data/. Cadangkan folder data secara privat. Proses antrean mendukung satu instance aplikasi.
 
 ## Pemakaian
 
@@ -35,9 +35,27 @@ Salin .env.example ke .env. Mulai ulang setelah mengisi konfigurasi.
 ## Verifikasi
 
 ```powershell
-node smoke.cjs
+npm run smoke
 ```
 
-Uji menggunakan database sementara dan dokumen sintetis. Menjalankan OCR foto dan PDF, koreksi, kontrol akses dokumen, dan empat format ekspor.
+Uji memakai database sementara dan dokumen sintetis. Menjalankan OCR foto dan PDF, koreksi, kontrol akses dokumen, dan empat format ekspor.
+
+## Struktur
+
+| Berkas | Isi |
+|---|---|
+| `server.cjs` | Express, auth, antrean job, endpoint dokumen dan ekspor |
+| `engine.cjs` | Baca dokumen (teks PDF / OCR lokal / Vision) dan tulis tiap format |
+| `gridDetect.cjs` | Deteksi tabel dari garis kotak tercetak |
+| `tableDetect.cjs` | Deteksi tabel dari kolom teks yang sejajar |
+| `positioned.cjs` | Ekspor "pertahankan posisi" (Word/Excel) |
+| `original-layout.cjs` | Ekspor Word "halaman sebagai gambar" |
+| `lib/converter.cjs` | Blok → DOCX/XLSX, pemulihan JSON Vision |
+| `lib/document-source.cjs` | Teks per halaman PDF, render halaman ke gambar |
+| `lib/deps.cjs` | Resolver modul runtime lokal |
+| `public/` | SPA vanilla tanpa build: `app.js`, `app.css`, `tokens.css`, ikon |
+| `smoke.cjs` | Uji regresi end-to-end |
+
+Seluruh warna, radius, bayangan, dan durasi animasi dideklarasikan di `public/tokens.css`; jangan menambah nilai warna mentah di `app.css`.
 
 [API Stirling-PDF](https://docs.stirlingpdf.com/Developers/API/) · [Webhook langganan Stripe](https://docs.stripe.com/billing/subscriptions/webhooks)

@@ -1,4 +1,4 @@
-const path = require('node:path');
+﻿const path = require('node:path');
 const fs = require('node:fs');
 const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
@@ -111,7 +111,7 @@ function ocrItems(blocks, image, scale) {
     let run;
     for(const word of line.words){
       const text=clean(word.text), box=word.bbox;
-      if(!text || /^[—–_=~|]+$/.test(text))continue;
+      if(!text || /^[â€”â€“_=~|]+$/.test(text))continue;
       const height=box.y1-box.y0, width=box.x1-box.x0;
       if(height<2 || width<1 || (width>height*8 && text.length<4))continue;
       if((height>typical*1.8 && text.length<=2 || word.confidence<50 && width>height*1.8) && hasBrightInk(box))continue;
@@ -150,14 +150,14 @@ async function nativePageItems(page, width, height) {
   return items;
 }
 
-async function* positionedPages(doc, fromBot, dataDir) {
-  const sharp=fromBot('sharp');
+async function* positionedPages(doc, deps, dataDir) {
+  const sharp=deps('sharp');
   const bytes=Buffer.from(doc.original);
-  const pdf=doc.mime==='application/pdf'?new (fromBot('pdf-parse').PDFParse)({data:bytes}):null;
+  const pdf=doc.mime==='application/pdf'?new (deps('pdf-parse').PDFParse)({data:bytes}):null;
   let worker, pdfJsDoc;
   try {
     if(pdf){
-      const pdfjs=await import(require('node:url').pathToFileURL(fromBot.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
+      const pdfjs=await import(require('node:url').pathToFileURL(deps.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
       pdfJsDoc=await pdfjs.getDocument({data:new Uint8Array(bytes),isEvalSupported:false}).promise;
     }
     const pages=pdf?(await pdf.getInfo({parsePageInfo:true})).pages:[{pageNumber:1}];
@@ -177,7 +177,7 @@ async function* positionedPages(doc, fromBot, dataDir) {
       const fit=Math.min(1,1584/Math.max(width,height));width*=fit;height*=fit;
       const image=await sharp(input).flatten({background:'white'}).toColourspace('srgb').removeAlpha().raw().toBuffer({resolveWithObject:true});
       const scale=image.info.width/width;
-      if(!worker)worker=await fromBot('tesseract.js').createWorker(['ind','eng'],1,languageOptions(path.join(dataDir,'languages')));
+      if(!worker)worker=await deps('tesseract.js').createWorker(['ind','eng'],1,languageOptions(path.join(dataDir,'languages')));
       // Salinan abu-abu diambil sebelum tulisan dihapus, supaya garis tabel utuh.
       const gray=gridDetect.toGray(image.data,image.info.channels||3,image.info.width,image.info.height);
       const rules=gridDetect.findRules(gray,image.info.width,image.info.height);
@@ -442,13 +442,13 @@ async function excelPage(book,page,sharp){
   return {columns,rows};
 }
 
-async function positionedExport(doc,format,fromBot,dataDir){
-  const sections=[], book=format==='xlsx'?new (fromBot('exceljs').Workbook)():null;
-  const measure=fromBot('@napi-rs/canvas').createCanvas(1,1).getContext('2d');
+async function positionedExport(doc,format,deps,dataDir){
+  const sections=[], book=format==='xlsx'?new (deps('exceljs').Workbook)():null;
+  const measure=deps('@napi-rs/canvas').createCanvas(1,1).getContext('2d');
   let textCount=0;
-  for await(const page of positionedPages(doc,fromBot,dataDir)){
+  for await(const page of positionedPages(doc,deps,dataDir)){
     textCount+=page.items.length;
-    if(book)await excelPage(book,page,fromBot('sharp'));else sections.push(wordPage(page,measure));
+    if(book)await excelPage(book,page,deps('sharp'));else sections.push(wordPage(page,measure));
   }
   if(!textCount)throw Error('Tidak ada teks yang dapat dibuat editable. Coba sumber yang lebih jelas.');
   return book?Buffer.from(await book.xlsx.writeBuffer()):Packer.toBuffer(new Document({title:doc.name,sections}));

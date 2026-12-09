@@ -1,20 +1,29 @@
 {
-  "name": "lembar-ocr",
-  "version": "0.1.0",
+  "name": "lembar-app",
+  "version": "1.0.0",
   "private": true,
+  "description": "Pindai foto dan PDF menjadi Word atau Excel dengan tabel asli.",
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.cjs"
+    "start": "node --env-file-if-exists=.env server.cjs",
+    "smoke": "node --env-file-if-exists=.env smoke.cjs"
   },
   "dependencies": {
+    "@napi-rs/canvas": "^0.1.80",
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/ind": "^1.0.0",
     "docx": "9.5.1",
+    "exceljs": "^4.4.0",
     "express": "^5.1.0",
+    "jszip": "^3.10.2",
     "multer": "^2.0.2",
     "pdf-lib": "^1.17.1",
-    "stripe": "^18.5.0"
+    "pdf-parse": "^2.4.5",
+    "pdfjs-dist": "5.4.296",
+    "sharp": "^0.35.5",
+    "stripe": "^18.5.0",
+    "tesseract.js": "^7.0.0"
   }
 }

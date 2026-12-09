@@ -1,13 +1,11 @@
 const path = require('node:path');
 const fs = require('node:fs');
-const { createRequire } = require('node:module');
 const { PDFDocument } = require('pdf-lib');
-const sibling = process.env.BOT_ROOT || path.resolve(__dirname, '../bot-po-whatsapp');
-const fromBot = createRequire(path.join(sibling, 'package.json'));
-const source = fromBot('./src/services/documentSource');
-const converter = fromBot('./src/services/universalConverterService');
-const Excel = fromBot('exceljs');
-const sharp = fromBot('sharp');
+const { deps } = require('./lib/deps.cjs');
+const source = require('./lib/document-source.cjs');
+const converter = require('./lib/converter.cjs');
+const Excel = require('exceljs');
+const sharp = require('sharp');
 const tableDetect = require('./tableDetect.cjs');
 const gridDetect = require('./gridDetect.cjs');
 const { pathToFileURL } = require('node:url');
@@ -67,7 +65,8 @@ async function vision(buffer, menu) {
 async function preparePages(bytes, type) {
   if (type !== 'application/pdf') return [{pageNumber:1,text:''}];
   const pdf = await PDFDocument.load(bytes);
-  if (pdf.getPageCount() > 20) throw Error('Maksimal 20 halaman per dokumen.');
+  const max = source.maxPages;
+  if (pdf.getPageCount() > max) throw Error('Maksimal ' + max + ' halaman per dokumen.');
   return (await source.extractPdfTextPages(Buffer.from(bytes))).pages;
 }
 
@@ -90,7 +89,7 @@ function wordItems(blocks) {
 }
 
 async function openPdfJs(bytes) {
-  const pdfjs = await import(pathToFileURL(fromBot.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
+  const pdfjs = await import(pathToFileURL(deps.resolve('pdfjs-dist/legacy/build/pdf.mjs')).href);
   return pdfjs.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false }).promise;
 }
 
@@ -193,7 +192,7 @@ async function readDocument(bytes, type, pages, menu, useVision, dataDir) {
             const dest=path.join(langPath,name);
             if(!fs.existsSync(dest)) fs.copyFileSync(path.join(path.dirname(require.resolve('@tesseract.js-data/'+lang)),'4.0.0_best_int',name),dest);
           }
-          worker = await fromBot('tesseract.js').createWorker(['ind','eng'],1,{langPath,cachePath:langPath});
+          worker = await deps('tesseract.js').createWorker(['ind','eng'],1,{langPath,cachePath:langPath});
         }
         const raw = await sharp(png).greyscale().raw().toBuffer({resolveWithObject:true});
         const rules = gridDetect.findRules(raw.data, raw.info.width, raw.info.height);
@@ -229,10 +228,10 @@ async function readDocument(bytes, type, pages, menu, useVision, dataDir) {
 async function exportFile(doc, format, layout = 'editable') {
   if (layout === 'positioned' && ['xlsx','docx'].includes(format)) {
     const dataDir=path.resolve(process.env.DATA_DIR||path.join(__dirname,'data'));
-    return require('./positioned.cjs').positionedExport(doc,format,fromBot,dataDir);
+    return require('./positioned.cjs').positionedExport(doc,format,deps,dataDir);
   }
   if (format === 'docx' && layout === 'original') {
-    return require('./original-layout.cjs').originalLayoutDocx(doc, fromBot);
+    return require('./original-layout.cjs').originalLayoutDocx(doc, deps);
   }
   const pages = JSON.parse(doc.result).pages;
   const blocks = pages.flatMap(p=>p.blocks);

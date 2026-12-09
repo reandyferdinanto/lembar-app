@@ -1,4 +1,4 @@
-const {
+﻿const {
   Document, Packer, Paragraph, ImageRun, PageOrientation,
   HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom,
 } = require('docx');
@@ -34,11 +34,11 @@ function pageSection(image, widthPt, heightPt, number) {
   };
 }
 
-async function originalLayoutDocx(doc, fromBot) {
+async function originalLayoutDocx(doc, deps) {
   const bytes = Buffer.from(doc.original);
   const sections = [];
   if (doc.mime === 'application/pdf') {
-    const { PDFParse } = fromBot('pdf-parse');
+    const { PDFParse } = deps('pdf-parse');
     const parser = new PDFParse({ data: bytes });
     try {
       const { pages } = await parser.getInfo({ parsePageInfo: true });
@@ -51,7 +51,7 @@ async function originalLayoutDocx(doc, fromBot) {
       }
     } finally { await parser.destroy(); }
   } else {
-    const sharp = fromBot('sharp');
+    const sharp = deps('sharp');
     const input = sharp(bytes, { limitInputPixels: 60000000 });
     const metadata = await input.metadata();
     const rotated = [5,6,7,8].includes(metadata.orientation);

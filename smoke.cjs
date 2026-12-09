@@ -1,12 +1,10 @@
-const assert=require('node:assert/strict');
+﻿const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const {spawn}=require('node:child_process');
 const {once}=require('node:events');
 const {PDFDocument}=require('pdf-lib');
-const {createRequire}=require('node:module');
-const fromBot=createRequire(path.resolve(process.env.BOT_ROOT||path.join(__dirname,'../bot-po-whatsapp'),'package.json'));
 (async()=>{
  const testDir=fs.mkdtempSync(path.join(os.tmpdir(),'lembar-test-'));
  const base='http://127.0.0.1:43781';
@@ -34,14 +32,14 @@ const fromBot=createRequire(path.resolve(process.env.BOT_ROOT||path.join(__dirna
    const r=await req('docs/'+d.id+'/export/'+f);assert.equal(r.status,200,await r.clone().text().then(t=>t.slice(0,80)));const out=Buffer.from(await r.arrayBuffer());
    if(f==='xlsx'||f==='docx')assert.equal(out.subarray(0,2).toString(),'PK');else assert.match(out.toString(),/00015/);
   }
-  const image=await fromBot('sharp')(Buffer.from('<svg width="1000" height="220"><rect width="100%" height="100%" fill="white"/><text x="40" y="125" font-family="Arial" font-size="64">INVOICE 1250000</text></svg>')).png().toBuffer();
+  const image=await require('sharp')(Buffer.from('<svg width="1000" height="220"><rect width="100%" height="100%" fill="white"/><text x="40" y="125" font-family="Arial" font-size="64">INVOICE 1250000</text></svg>')).png().toBuffer();
   const photo=await scan(image,'invoice.png','image/png');assert.match(JSON.stringify(photo.result),/1250000/);
   for (const item of [d, photo]) {
     const url='docs/'+item.id+'/export/docx?layout=original';
     assert.equal((await req(url,{headers:{cookie:other}})).status,404);
     const response=await req(url);
     assert.equal(response.status,200);
-    const zip=await fromBot('jszip').loadAsync(await response.arrayBuffer());
+    const zip=await require('jszip').loadAsync(await response.arrayBuffer());
     assert.match(await zip.file('word/document.xml').async('string'),/<wp:anchor\b/);
     assert.ok(Object.keys(zip.files).some(name=>/^word\/media\/.+\.png$/.test(name)));
   }
@@ -53,12 +51,12 @@ const fromBot=createRequire(path.resolve(process.env.BOT_ROOT||path.join(__dirna
       assert.equal(response.status,200);
       const bytes=Buffer.from(await response.arrayBuffer());
       if(format==='docx') {
-        const zip=await fromBot('jszip').loadAsync(bytes);
+        const zip=await require('jszip').loadAsync(bytes);
         const xml=await zip.file('word/document.xml').async('string');
         assert.match(xml,/w:framePr/);
         assert.match(xml,/1250000/);
       } else {
-        const wb=new (fromBot('exceljs').Workbook)();
+        const wb=new (require('exceljs').Workbook)();
         await wb.xlsx.load(bytes);
         assert.ok(wb.worksheets[0].getSheetValues().some(row=>row?.some(v=>String(v).includes('1250000'))));
       }
