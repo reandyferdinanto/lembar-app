@@ -1,0 +1,27 @@
+/* Lembar design tokens — the only place raw colour values are declared. */
+:root{
+  --pine:#1c3027;--pine-700:#16281f;--pine-600:#24402f;--pine-soft:#354b3e;
+  --ink:#192b23;--muted:#53665a;--muted-soft:#77877b;
+  --paper:#f7f8f4;--surface:#fff;--surface-soft:#f9fbf7;--surface-tint:#edf1e8;
+  --line:#dbe1d7;--line-strong:#bcc8bb;
+  --leaf:#b8df78;--leaf-soft:#e8f0df;--leaf-ink:#315536;
+  --sand:#f6edda;--sand-ink:#6d5726;
+  --info:#e4eef3;--info-ink:#2c5468;
+  --ok:#def0d0;--ok-ink:#2c5730;
+  --danger:#fee8de;--danger-ink:#8a3f2a;
+  --focus:#6d8f34;
+  --r-sm:8px;--r-md:12px;--r-lg:16px;--r-pill:999px;
+  --shadow-1:0 1px 2px rgba(21,41,29,.06);
+  --shadow-2:0 10px 28px rgba(21,41,29,.09);
+  --shadow-up:0 -6px 18px rgba(21,41,29,.07);
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --nav-h:58px;
+  --on-dark:#fff;--on-dark-soft:#d5dfd1;--on-dark-muted:#dae2da;--on-dark-tint:rgba(255,255,255,.08);
+  --scrim:rgba(16,36,23,.45);
+  --pill-ink:#405641;
+  --leaf-wash:rgba(184,223,120,.14);--leaf-edge:rgba(184,223,120,.3);
+  --leaf-line:#d7e3c9;--leaf-line-soft:#cbdcc0;--leaf-body:#41523f;
+  --surface-sunken:#e8ece6;--surface-nav:#fafbf8;
+  --sand-line:#e8d9b6;--danger-line:#f6cfbf;
+  --t-fast:.15s;--t-mid:.3s;--t-spin:1.4s;--t-pulse:1.6s;
+}
