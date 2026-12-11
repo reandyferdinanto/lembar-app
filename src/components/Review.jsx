@@ -25,26 +25,11 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
   const warnings = doc.result && Array.isArray(doc.result.warnings) ? doc.result.warnings.filter(Boolean) : [];
   const [exporting, setExporting] = useState(null);
 
-  // Kanvas hanya untuk layar lebar; di layar sempit dipakai daftar baris.
-  // Perpindahan ambang 1024px menyimpan koreksi dulu supaya teks yang sedang
-  // diketik tidak hilang saat editor berganti mode.
-  const [wide, setWide] = useState(false);
-  const wideRef = useRef(false);
-
-  useEffect(() => {
-    const sync = () => {
-      const next = window.innerWidth >= 1024;
-      if (next === wideRef.current) return;
-      if (!next && apiRef && apiRef.current) apiRef.current.save().catch(() => {});
-      wideRef.current = next;
-      setWide(next);
-    };
-    sync();
-    window.addEventListener('resize', sync);
-    return () => window.removeEventListener('resize', sync);
-  }, [apiRef]);
-
-  const canvas = ready && hasGeometry(doc) && wide;
+  // Alur editor sama di semua ukuran layar: kanvas adalah mode utama, dan daftar
+  // baris tetap tersedia sebagai mode alternatif untuk mengetik cepat di ponsel.
+  const [listMode, setListMode] = useState(false);
+  const canCanvas = ready && hasGeometry(doc);
+  const canvas = canCanvas && !listMode;
 
   // Pintasan simpan untuk mode daftar (kanvas punya penangan sendiri).
   useEffect(() => {
@@ -81,6 +66,16 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
       else flash(err.message);
       return false;
     }
+  }
+
+  /** Pindah mode setelah koreksi mode sebelumnya benar-benar tersimpan. */
+  async function switchMode(next) {
+    if (next === listMode) return;
+    if (dirty) {
+      const ok = await save();
+      if (ok === false) return;
+    }
+    setListMode(next);
   }
 
   async function exportFile(format, layout, font) {
@@ -391,8 +386,19 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
           </div>
           <p className="ed-hint">
             <Icon name="info-circle" />
-            <span>{hint(pdf, canvas)}</span>
+            <span>{hint(pdf, canvas, canCanvas)}</span>
           </p>
+
+          {canCanvas ? (
+            <div className="ed-modes" role="group" aria-label="Mode editor">
+              <button type="button" aria-pressed={!listMode} onClick={() => switchMode(false)}>
+                Kanvas
+              </button>
+              <button type="button" aria-pressed={listMode} onClick={() => switchMode(true)}>
+                Daftar baris
+              </button>
+            </div>
+          ) : null}
 
           {canvas ? (
             <CanvasEditor
@@ -423,36 +429,31 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
   );
 }
 
-function hint(pdf, canvas) {
+function hint(pdf, canvas, canCanvas) {
   if (pdf && !canvas) {
+    if (!canCanvas) {
+      return <>Dokumen ini tidak punya lapisan teks yang bisa digeser. Sunting teks lewat daftar baris di bawah.</>;
+    }
     return (
       <>
-        Di layar sempit, teks ditampilkan sebagai daftar baris. Klik satu baris, lalu ketik perbaikannya.{' '}
-        <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan. Buka di layar lebar untuk mengedit langsung di atas halaman.
+        Mode daftar baris: klik satu baris, lalu ketik perbaikannya. Setiap perubahan tersimpan otomatis. Pilih{' '}
+        <b>Kanvas</b> untuk menyunting langsung di atas halaman.
       </>
     );
   }
-  if (!canvas) {
+  if (!pdf) {
     return (
       <>
-        Pratinjau posisi. Di layar ini, sunting teks lewat <b>Mode daftar</b>; buka di layar lebar untuk mengedit
-        langsung di kanvas.
-      </>
-    );
-  }
-  if (pdf) {
-    return (
-      <>
-        Klik baris untuk mengetik, tarik untuk memindah. <kbd>Enter</kbd>/<kbd>Tab</kbd> pindah baris,{' '}
-        <kbd>Esc</kbd> membatalkan, <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan.
+        Klik satu baris atau sel untuk mengubah teks. <kbd>Enter</kbd>/<kbd>Tab</kbd> pindah ke baris berikutnya,{' '}
+        <kbd>Shift</kbd>+<kbd>Enter</kbd> menambah baris di kotak bergaris putus-putus, <kbd>Esc</kbd> membatalkan,{' '}
+        <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan, tahan <kbd>Spasi</kbd> untuk melihat dokumen asli.
       </>
     );
   }
   return (
     <>
-      Klik satu baris atau sel untuk mengubah teks. <kbd>Enter</kbd>/<kbd>Tab</kbd> pindah ke baris berikutnya,{' '}
-      <kbd>Shift</kbd>+<kbd>Enter</kbd> menambah baris di kotak bergaris putus-putus, <kbd>Esc</kbd> membatalkan,{' '}
-      <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan, tahan <kbd>Spasi</kbd> untuk melihat dokumen asli.
+      Klik atau ketuk baris untuk mengetik, tarik untuk memindah. <kbd>Enter</kbd>/<kbd>Tab</kbd> pindah baris,{' '}
+      <kbd>Esc</kbd> membatalkan, <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan.
     </>
   );
 }

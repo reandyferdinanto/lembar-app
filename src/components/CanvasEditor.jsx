@@ -226,17 +226,45 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
 
   useEffect(() => () => clearTimeout(saveTimer.current), []);
 
+  // Di layar sempit baris alat menggeser mendatar; pastikan panel Format yang
+  // baru muncul ikut terlihat tanpa harus dicari dengan geseran.
+  useEffect(() => {
+    if (styleIndex === null && shapeSel === null) return;
+    const row = document.querySelector('.ed-row.ed-tools');
+    if (!row || row.scrollWidth <= row.clientWidth) return;
+    const name = styleIndex !== null ? 'Format teks' : 'Format bentuk';
+    const group = row.querySelector('[aria-label="' + name + '"]');
+    if (!group) return;
+    const delta = group.getBoundingClientRect().left - row.getBoundingClientRect().left;
+    row.scrollBy({ left: Math.max(0, delta - 6), behavior: 'smooth' });
+  }, [styleIndex, shapeSel]);
+
   // Ukuran awal: kanvas dipaskan ke lebar wadah sekali per halaman.
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     if (!fitDone.current) {
-      const width = (host.clientWidth || 760) - 30;
+      const width = (host.clientWidth || 760) - (host.clientWidth < 420 ? 18 : 30);
       setZ(clamp(width / currentPage.width, 0.4, 2.4));
       fitDone.current = true;
     }
     host.querySelectorAll('.tx,.cell-tx').forEach(fitText);
   }, [currentPage, z, compare, page, doc]);
+
+  // Putar layar atau ubah ukuran jendela: pas-kan ulang lebar halaman, kecuali
+  // saat pengguna sedang mengetik atau menggeser elemen.
+  useEffect(() => {
+    const onResize = () => {
+      const host = hostRef.current;
+      const active = document.activeElement;
+      if (!host || (active && active.closest && active.closest('.tx,.cell-tx'))) return;
+      if (dragRef.current || shapeDrag.current) return;
+      const width = (host.clientWidth || 760) - (host.clientWidth < 420 ? 18 : 30);
+      setZ(clamp(width / currentPage.width, 0.4, 2.4));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [currentPage]);
 
   // Font tertanam diunduh sekali, lalu semua kotak diukur ulang.
   useEffect(() => {
@@ -1097,6 +1125,8 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
   const styleOrigin = styleItem ? styleItem.moved || styleItem : null;
   const shape = shapeSel !== null ? (currentPage.shapes || [])[shapeSel] : null;
   const shapeEnd = (currentPage.shapes || []).length - 1;
+  // Area sentuh handle diperbesar di layar sempit supaya tetap bisa dijepit.
+  const handleTouch = Math.round(clamp(26 / Math.max(z, 0.4), 14, 72));
   const shapeSize = shape ? Math.max(0.5, Number(shape.thickness) || 2) : 2;
   const formatFont = styleItem ? styleItem.fontName || styleItem.font || 'Arial' : 'Arial';
   const formatWeight = styleItem && Number(styleItem.weight) >= 600 ? 700 : 400;
@@ -1534,6 +1564,16 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
                       strokeWidth="1.5"
                       strokeDasharray="4 3"
                       vectorEffect="non-scaling-stroke"
+                    />
+                    <rect
+                      className="shape-handle"
+                      data-handle={shapeSel}
+                      x={shape.right - handleTouch / 2}
+                      y={shape.bottom - handleTouch / 2}
+                      width={handleTouch}
+                      height={handleTouch}
+                      fill="transparent"
+                      stroke="none"
                     />
                     <rect
                       className="shape-handle"
