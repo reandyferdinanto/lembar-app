@@ -18,6 +18,40 @@ import { Icon } from './ui';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
+// Garis bantu saat menggeser: tepi baris dan bentuk lain (plus tepi halaman)
+// dipakai sebagai acuan. Ambangnya 3 piksel layar, jadi terasa menempel tanpa
+// memaksa pengguna ke posisi yang tidak diinginkan.
+const SNAP_PX = 3;
+
+/** Tepi terdekat dari beberapa titik acuan. `null` bila semuanya jauh. */
+function nearestEdge(edges, candidates, tolerance) {
+  let best = null;
+  for (const edge of edges) {
+    for (const value of candidates) {
+      const distance = value - edge;
+      if (Math.abs(distance) > tolerance) continue;
+      if (!best || Math.abs(distance) < Math.abs(best.distance)) best = { distance, at: value };
+    }
+  }
+  return best;
+}
+
+/** Kumpulan koordinat tepi pada satu halaman, tanpa elemen yang sedang digeser. */
+function snapLines(page, skip) {
+  const xs = [0, page.width];
+  const ys = [0, page.height];
+  for (const item of page.items || []) {
+    if (item === skip || !String(item.text ?? '').trim()) continue;
+    xs.push(item.x, item.right);
+    ys.push(item.y, item.bottom);
+  }
+  for (const shape of page.shapes || []) {
+    xs.push(shape.x, shape.right);
+    ys.push(shape.y, shape.bottom);
+  }
+  return { xs, ys };
+}
+
 // Font yang benar-benar tersedia saat ekspor PDF (lihat BASE di pdf.cjs).
 // Hanya tiga keluarga ini yang bisa dijanjikan sama antara kanvas dan hasil unduh.
 const FONT_CHOICES = [
@@ -85,6 +119,10 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
   const saved = useRef(new Map(doc.result.pages.map((p) => [p.page, pageSignature(p)])));
   const pending = useRef(null);
   const saveRef = useRef(null);
+  // Dua garis bantu yang digerakkan langsung lewat DOM saat menyeret, supaya
+  // pointermove tidak memicu render ulang seluruh kotak di halaman.
+  const guideV = useRef(null);
+  const guideH = useRef(null);
 
   pageRef.current = page;
 
@@ -107,6 +145,20 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       saveRef.current?.().catch(() => {});
     }, 1200);
   }, [onDirty]);
+
+  /** Tampilkan garis bantu pada koordinat halaman; `null` menyembunyikannya. */
+  const drawGuides = useCallback((x, y) => {
+    const vertical = guideV.current;
+    const horizontal = guideH.current;
+    if (vertical) {
+      vertical.dataset.show = x === null ? 'false' : 'true';
+      if (x !== null) vertical.style.setProperty('--x', round1(x) + 'px');
+    }
+    if (horizontal) {
+      horizontal.dataset.show = y === null ? 'false' : 'true';
+      if (y !== null) horizontal.style.setProperty('--y', round1(y) + 'px');
+    }
+  }, []);
 
   const commitBox = useCallback(
     (el) => {
@@ -816,8 +868,22 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       }
       const w = drag.before.right - drag.before.x;
       const h = drag.before.bottom - drag.before.y;
-      const nx = clamp(round1(drag.before.x + dx / z), 0, Math.max(0, drag.page.w - w));
-      const ny = clamp(round1(drag.before.y + dy / z), 0, Math.max(0, drag.page.h - h));
+      let nx = clamp(round1(drag.before.x + dx / z), 0, Math.max(0, drag.page.w - w));
+      let ny = clamp(round1(drag.before.y + dy / z), 0, Math.max(0, drag.page.h - h));
+      // Menempelkan tepi kotak ke baris/bentuk lain di dekatnya. Tanpa ini teks
+      // hasil geser sering berhenti 2–3 pt dari acuan dan terlihat tidak lurus.
+      const page = pageOf(doc, pageRef.current);
+      let snapX = null;
+      let snapY = null;
+      if (page) {
+        const tolerance = SNAP_PX / z;
+        const lines = snapLines(page, drag.item);
+        snapX = nearestEdge([nx, nx + w], lines.xs, tolerance);
+        if (snapX) nx = clamp(round1(nx + snapX.distance), 0, Math.max(0, drag.page.w - w));
+        snapY = nearestEdge([ny, ny + h], lines.ys, tolerance);
+        if (snapY) ny = clamp(round1(ny + snapY.distance), 0, Math.max(0, drag.page.h - h));
+      }
+      drawGuides(snapX ? snapX.at : null, snapY ? snapY.at : null);
       drag.dx = nx - drag.before.x;
       drag.dy = ny - drag.before.y;
       drag.item.x = nx;
@@ -833,6 +899,7 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       const drag = dragRef.current;
       if (!drag || (event && event.pointerId !== drag.id)) return;
       dragRef.current = null;
+      drawGuides(null, null);
       drag.el.classList.remove('is-dragging');
       const stage = drag.el.closest('.page-stage');
       if (stage) delete stage.dataset.dragging;
@@ -856,7 +923,7 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
     };
-  }, [doc, markDirty, pushHistory, z]);
+  }, [doc, drawGuides, markDirty, pushHistory, z]);
 
   // Pintasan papan ketik. `Ctrl+S` menyimpan, `Ctrl+Z`/`Ctrl+Y` urungkan,
   // `Spasi` menampilkan dokumen asli selama ditahan.
@@ -1671,6 +1738,8 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
               </svg>
             ) : null}
           </div>
+          <span className="snap-guide is-v" ref={guideV} data-show="false" aria-hidden="true" />
+          <span className="snap-guide is-h" ref={guideH} data-show="false" aria-hidden="true" />
           {ragu.length ? (
             <div className="ragu-layer" aria-hidden="true">
               {ragu.map((t) => (

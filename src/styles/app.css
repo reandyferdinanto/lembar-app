@@ -423,6 +423,12 @@ nav button{position:relative}
 .ragu-tick{position:absolute;left:calc(var(--x) * var(--z));top:calc(var(--y) * var(--z));width:3px;height:calc(var(--h) * var(--z));border-radius:2px;background:var(--sand-ink)}
 /* Saat membandingkan versi asli, penanda ikut disembunyikan bersama lapisan teks. */
 .page-stage[data-compare=true] .ragu-layer{display:none}
+/* Garis bantu saat menyeret elemen: menandai tepi acuan yang sedang ditempeli.
+   Hanya muncul selama geseran berlangsung dan tidak menangkap sentuhan. */
+.snap-guide{position:absolute;z-index:5;display:none;pointer-events:none;background:var(--focus);opacity:.6}
+.snap-guide[data-show=true]{display:block}
+.snap-guide.is-v{top:0;bottom:0;width:1px;left:calc(var(--x,0px) * var(--z))}
+.snap-guide.is-h{left:0;right:0;height:1px;top:calc(var(--y,0px) * var(--z))}
 .shape-hit{pointer-events:visiblePainted;cursor:move;touch-action:none}
 .shape-hit:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .shape-select{pointer-events:none}
