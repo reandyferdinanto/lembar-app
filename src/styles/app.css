@@ -28,6 +28,10 @@ nav button,.navfoot button{border:0;background:none;color:var(--on-dark-muted);t
 nav button.active,nav button:hover{background:var(--pine-soft);color:var(--on-dark)}
 nav i,.navfoot i{margin-right:10px}
 nav button{position:relative}
+.nav-slot{display:grid;gap:2px}
+.nav-label{display:block;padding:2px 13px 3px;color:var(--on-dark-soft);font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;opacity:.7}
+.nav-slot:not(:first-child) .nav-label{margin-top:var(--s3)}
+.quota-mini{display:none}
 .navfoot{margin-top:auto;display:grid;gap:var(--s1)}
 .page{width:min(1440px,100%);padding:var(--s5) clamp(18px,3.4vw,56px) var(--s7);min-width:0}
 .top,.rowline,.actions{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap}
@@ -47,6 +51,31 @@ nav button{position:relative}
 .headline p{margin-top:var(--s2);color:var(--muted);max-width:62ch}
 .headline .meta{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3);color:var(--muted);font-size:13px}
 .headline h1{overflow-wrap:anywhere}
+.headline.is-tight{padding:var(--s4) 0 var(--s3)}
+.headline.is-tight h1{font-size:clamp(25px,2.6vw,32px)}
+/* Kepala halaman tinjau: judul di kiri, aksi utama di kanan. */
+.doc-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4);flex-wrap:wrap}
+.doc-head-main{min-width:0;flex:1 1 320px}
+.doc-actions{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.doc-actions .btn{min-height:44px}
+/* Beranda: form unggah menetap di kiri, daftar dokumen mengisi sisa layar. */
+.workbench{display:grid;grid-template-columns:minmax(320px,380px) minmax(0,1fr);gap:var(--s4);align-items:start}
+.workbench-side{display:grid;gap:var(--s3);position:sticky;top:var(--s4);min-width:0}
+.workbench-main{min-width:0}
+.workbench .card{margin-bottom:0}
+.guide{background:var(--surface-soft)}
+.guide summary{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);cursor:pointer;font-weight:600;font-size:14px;color:var(--ink);list-style:none}
+.guide summary::-webkit-details-marker{display:none}
+.guide summary span{display:flex;align-items:center;gap:8px;min-width:0}
+.guide summary i{color:var(--leaf-ink)}
+.guide summary>i:last-child{transition:transform var(--t-fast) ease}
+.guide[open] summary>i:last-child{transform:rotate(180deg)}
+.guide-body{margin-top:var(--s4)}
+.guide-body h2{display:flex;align-items:center;gap:8px;font-size:15px}
+.side-actions{display:grid;gap:var(--s3)}
+.side-actions h3{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.side-actions .btn{width:100%}
+.side-actions .danger-zone{margin:0;padding-top:var(--s3)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);font-size:14px;font-weight:600;border-radius:var(--r-sm);padding:10px 16px;border:1px solid transparent;min-height:42px;transition:background-color var(--t-fast) ease,color var(--t-fast) ease,border-color var(--t-fast) ease,box-shadow var(--t-fast) ease}
 .btn-primary,.btn-primary:hover,.btn-primary:focus{color:var(--on-dark);background:var(--pine);border-color:var(--pine);box-shadow:var(--shadow-1)}
 .btn-primary:hover{background:var(--pine-600);border-color:var(--pine-600)}
@@ -176,6 +205,10 @@ nav button{position:relative}
 .table .cell-actions{text-align:right;white-space:nowrap}
 .table .cell-actions .btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 10px;font-size:12.5px}
 .table .cell-actions .linkbtn{display:inline-flex;align-items:center;min-height:34px;margin-left:8px;font-size:12.5px}
+/* Di menu Edit PDF semua baris pasti PDF, jadi kolom jenis tidak perlu diulang
+   dan ruangnya dipakai tombol aksi. */
+.table.is-pdf th:nth-child(3),.table.is-pdf td.cell-type{display:none}
+.table.is-pdf .cell-actions .linkbtn{margin-left:6px}
 .table tbody tr.is-picked{background:var(--ok)}
 .cell-actions .btn.is-loading{cursor:progress;background:var(--surface-tint);border-color:var(--line-strong);color:var(--muted);opacity:1}
 .cell-actions .btn.is-loading i{animation:spin var(--t-spin) linear infinite}
@@ -214,7 +247,6 @@ nav button{position:relative}
 .cells input:focus{outline:2px solid var(--focus);outline-offset:-2px;background:var(--surface);box-shadow:none}
 .sheet .linkbtn{margin-top:var(--s2);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;text-decoration:none}
 .sheet .linkbtn:hover{text-decoration:underline}
-.review-actions{display:flex;gap:var(--s2);flex-wrap:wrap;margin:var(--s4) 0}
 .auto-ok{display:inline-flex;align-items:center;gap:6px;min-height:38px;font-size:12.5px;font-weight:600;color:var(--ok-ink)}
 .auto-ok i{color:var(--leaf-ink)}
 .warn-block{display:flex;gap:10px;align-items:flex-start;background:var(--sand);color:var(--sand-ink);border:1px solid var(--sand-line);border-radius:var(--r-sm);padding:12px 14px;margin-bottom:var(--s3);font-size:13px;line-height:1.5}
@@ -290,19 +322,34 @@ nav button{position:relative}
 .editor-side .export-head{display:block}
 .editor-side .export-head p{margin-top:4px;max-width:none}
 .editor-side .export-grid{grid-template-columns:minmax(0,1fr)}
-.editor-side .review-actions{margin:0 0 var(--s3)}
-.editor-side .review-actions .btn{flex:1}
 .editor-side .danger-zone{margin:var(--s3) 0 0;padding-top:var(--s3)}
 .ed-source{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap}
 .ed-source:hover{text-decoration:underline}
 .ed-hint{display:flex;gap:8px;align-items:flex-start;margin:0 0 var(--s3);font-size:12.5px;line-height:1.55;color:var(--muted)}
 .ed-hint i{color:var(--leaf-ink);margin-top:2px;flex:none}
 .ed-hint kbd{font:inherit;font-size:11.5px;font-weight:700;padding:1px 5px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:var(--r-sm);background:var(--surface);white-space:nowrap}
-.editor-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);position:sticky;top:0;z-index:6;padding:var(--s2) 0;margin:0 0 var(--s3);background:var(--surface);border-bottom:1px solid var(--line)}
-.ed-group{display:flex;align-items:center;gap:2px;padding:2px;background:var(--surface-tint);border-radius:var(--r-md)}
+.editor-toolbar{display:grid;gap:var(--s2);position:sticky;top:0;z-index:6;padding:var(--s2) 0;margin:0 0 var(--s3);background:var(--surface);border-bottom:1px solid var(--line)}
+.ed-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);min-width:0}
+.ed-row+.ed-row{padding-top:var(--s2);border-top:1px solid var(--line)}
+.ed-group{display:flex;align-items:center;gap:2px;padding:2px;background:var(--surface-tint);border-radius:var(--r-md);min-width:0}
+.ed-label{padding:0 6px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.ed-field{display:inline-flex;align-items:center;gap:5px;padding:0 4px}
+.ed-select-wrap{display:inline-flex;align-items:center}
+.ed-field-name{font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
+.ed-select,.ed-input{min-height:30px;padding:0 6px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px}
+.ed-input{width:6.5em;font-variant-numeric:tabular-nums}
+.ed-input.is-narrow{width:4.5em}
+.ed-select:focus-visible,.ed-input:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.ed-color input[type=color]{width:34px;height:30px;padding:2px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);cursor:pointer}
+.ed-check{display:inline-flex;align-items:center;gap:5px;padding:0 6px;font-size:12.5px;color:var(--ink)}
+.ed-check input{width:16px;height:16px;accent-color:var(--pine)}
+.ed-italic{font-family:Georgia,serif;font-style:italic;font-size:15px}
+.ed-danger:hover:not(:disabled){background:var(--danger);color:var(--danger-ink)}
+.ed-hintbar{margin-left:auto;font-size:12px;line-height:1.4;color:var(--muted);min-height:24px;display:inline-flex;align-items:center}
 .ed-btn{min-height:34px;min-width:34px;padding:0 10px;border:0;border-radius:var(--r-sm);background:transparent;color:var(--ink);font-size:13px;font-weight:600;line-height:1;white-space:nowrap}
 .ed-btn:hover:not(:disabled){background:var(--surface);color:var(--leaf-ink);box-shadow:var(--shadow-1)}
 .ed-btn[aria-pressed=true]{background:var(--surface);color:var(--leaf-ink);box-shadow:var(--shadow-1)}
+.ed-btn:disabled{opacity:.42;cursor:not-allowed}
 .ed-page,.ed-zoom{padding:0 6px;font-size:12.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .save-state{display:inline-flex;align-items:center;gap:6px;margin-left:auto;min-height:24px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .save-state::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--line-strong);flex:none}
@@ -355,10 +402,16 @@ nav button{position:relative}
 .page-stage[data-rendered=true]:not(:has(.tx:focus,.is-dragging)) .pdf-mask{display:none}
 .page-stage[data-rendered=true][data-compare=false]:not(:has(.tx:focus,.is-dragging)) .edited-preview{display:block}
 .page-stage[data-compare=true] .tx-layer{visibility:hidden}
-.scan-style:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2)}
-.scan-style label{font-size:13px}
-.scan-style input[type=number]{width:5em}
 .scan-sample{display:inline-block;max-width:12rem;max-height:4rem;background-repeat:no-repeat}
+/* Bentuk tambahan (garis, panah, kotak, elips) digambar sebagai SVG di atas
+   teks. Hanya bagian yang tercetak yang menangkap klik, sehingga teks di
+   bawah kotak kosong tetap bisa disunting. */
+.shape-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.shape-hit{pointer-events:visiblePainted;cursor:move}
+.shape-hit:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.shape-select{pointer-events:none}
+.shape-handle{pointer-events:all;cursor:nwse-resize}
+.page-stage[data-tool] .tx-layer{cursor:crosshair}
 /* Pemilih halaman: thumbnail kecil, seluruh halaman terlihat, turun ke baris
    berikutnya bila tidak muat. */
 .page-thumbs{display:flex;flex-wrap:wrap;gap:var(--s2);margin:0 0 var(--s3)}
@@ -367,10 +420,6 @@ nav button{position:relative}
 .page-thumb:hover{background:var(--leaf-wash);border-color:var(--leaf-line)}
 .page-thumb[aria-current=true]{background:var(--leaf-wash);border-color:var(--focus);box-shadow:0 0 0 2px var(--leaf-soft)}
 .page-thumb[aria-current=true] span{color:var(--ink)}
-/* Tombol kerja PDF Editor, tepat di bawah kanvas/daftar. */
-.editor-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s3) 0 0;padding:var(--s3) 0 0;background:var(--surface);border-top:1px solid var(--line)}
-.editor-actions .btn{min-height:42px}
-.editor-actions .ed-download{margin-left:auto}
 /* Animasi pindai: lembar halaman dengan garis laser naik-turun dan bar bergaris. */
 .scanning{display:grid;gap:var(--s3);margin:var(--s4) 0 0}
 /* Bingkai tidak melebar mengikuti kartu: ukurannya pas dengan satu lembar
@@ -467,16 +516,21 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .page{padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 40px 20px}
   .action-bar{left:clamp(168px,19vw,196px)}
   .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:var(--s3)}
+  .workbench{grid-template-columns:minmax(0,1fr)}
+  .workbench-side{position:static}
   .top{font-size:12px}
 }
 @media (max-width:1024px){
   .action-bar{display:flex}
+  .doc-actions{display:none}
   .page{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 }
 
 /* list becomes rows when the table no longer fits */
 @media (max-width:960px){
   .grid{grid-template-columns:minmax(0,1fr)}
+  .workbench{grid-template-columns:minmax(0,1fr)}
+  .workbench-side{position:static}
   #doclist table,#doclist tbody{display:block;width:100%}
   #doclist thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
   #doclist tr{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px var(--s3);padding:12px 0;border-bottom:1px solid var(--line)}
@@ -503,7 +557,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   aside .brand{margin:0;font-size:19px}
   .brand i{font-size:16px;padding:4px 6px}
   .account-trigger,.sheet-close{display:grid;place-items:center;width:44px;height:44px;border:0;background:transparent;color:var(--pine);font-size:22px;border-radius:var(--r-sm)}
+  .quota-mini{display:inline-flex;align-items:center;order:1;margin-left:auto;padding:4px 9px;border:1px solid var(--line);border-radius:var(--r-pill);color:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .quota-mini b{color:var(--ink);font-weight:650;margin-right:3px}
+  aside .brand{order:0}
+  .account-trigger{order:2;margin-left:2px}
   aside .navfoot,.top{display:none}
+  aside nav .nav-slot{display:contents}
+  .nav-label{display:none}
   aside nav{position:fixed;z-index:20;inset:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;background:var(--surface-nav);border-top:1px solid var(--line);padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
   aside nav button{display:grid;place-content:center;justify-items:center;gap:2px;min-height:50px;padding:4px 0;color:var(--muted);font-size:11.5px;line-height:1.2;font-weight:600;text-align:center}
   aside nav button:hover{color:var(--ink);background:transparent}
@@ -519,6 +579,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   
   
   .grid{display:block}
+  .workbench{display:block}
+  .workbench-side{margin-bottom:var(--s3)}
+  .doc-head{display:block}
+  .doc-actions{display:none}
   .card{border-radius:var(--r-md);margin-bottom:var(--s3)}
   .pad{padding:var(--s4)}
   .fields{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:var(--s3)}
@@ -532,8 +596,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .export-card small{min-height:0}
   .export-more .btn{flex:1}
   .action-bar{bottom:calc(var(--nav-h) + env(safe-area-inset-bottom));padding-bottom:10px}
-  .editor-actions .btn{flex:1 1 auto}
-  .editor-actions .ed-download{flex-basis:100%;margin-left:0}
   .review{padding-bottom:0}
   #account-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:100%;max-width:520px;max-height:85dvh;overflow-y:auto;border:0;border-radius:20px 20px 0 0;padding:16px max(20px,env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));color:var(--ink);background:var(--surface)}
   #account-sheet::backdrop{background:var(--scrim)}

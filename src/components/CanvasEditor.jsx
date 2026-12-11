@@ -18,6 +18,36 @@ import { Icon } from './ui';
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
+// Font yang benar-benar tersedia saat ekspor PDF (lihat BASE di pdf.cjs).
+// Hanya tiga keluarga ini yang bisa dijanjikan sama antara kanvas dan hasil unduh.
+const FONT_CHOICES = [
+  ['Arial', 'Sans (Arial)'],
+  ['Times New Roman', 'Serif (Times)'],
+  ['Courier New', 'Mono (Courier)'],
+];
+const WEIGHT_CHOICES = [
+  [400, 'Reguler'],
+  [700, 'Tebal'],
+];
+const SHAPE_TOOLS = [
+  ['text', 'Teks', 'Sisipkan teks baru'],
+  ['line', 'Garis', 'Gambar garis'],
+  ['arrow', 'Panah', 'Gambar panah'],
+  ['rect', 'Kotak', 'Gambar kotak'],
+  ['ellipse', 'Elips', 'Gambar elips'],
+];
+const SHAPE_LABEL = { line: 'Garis', arrow: 'Panah', rect: 'Kotak', ellipse: 'Elips' };
+// Simbol yang sering dipakai pada dokumen kerja. Disisipkan sebagai teks biasa
+// supaya bisa digeser dan diatur seperti teks lain.
+const SYMBOLS = ['✓', '✗', '★', '●', '→', '←', '↑', '↓', 'Rp', '©', '®', '§'];
+
+/** Warna tinta dari token, dalam bentuk 6 digit tanpa tanda #. */
+function inkColor() {
+  if (typeof window === 'undefined') return '1c3027';
+  const value = getComputedStyle(document.documentElement).getPropertyValue('--pine').trim().replace('#', '');
+  return /^[0-9a-fA-F]{6}$/.test(value) ? value : '1c3027';
+}
+
 /**
  * Editor kanvas: halaman asli (glyph sudah dihapus) dengan teks yang bisa
  * diklik, dikoreksi, dan digeser.
@@ -38,10 +68,15 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
   // Panel ukuran/tebal tetap tampil setelah kotak kehilangan fokus, supaya
   // pengguna bisa mengklik kontrolnya tanpa panel menghilang lebih dulu.
   const [styleIndex, setStyleIndex] = useState(null);
+  // Alat sisip dan bentuk terpilih. `tool` hanya aktif sampai satu elemen
+  // ditempatkan, jadi klik berikutnya kembali ke mode pilih.
+  const [tool, setTool] = useState(null);
+  const [shapeSel, setShapeSel] = useState(null);
   const [, bump] = useReducer((x) => x + 1, 0);
 
   const pageRef = useRef(page);
   const hostRef = useRef(null);
+  const stageRef = useRef(null);
   const dragRef = useRef(null);
   const fitDone = useRef(false);
   const saveTimer = useRef(null);
@@ -249,6 +284,8 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     fitDone.current = false;
     setFocused(null);
     setStyleIndex(null);
+    setShapeSel(null);
+    setTool(null);
     hist.current = [snapPage(target)];
     hi.current = 0;
     bump();
@@ -284,7 +321,7 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     markDirty();
   };
 
-  /** Ubah ukuran atau ketebalan baris dari panel info di toolbar. */
+  /** Ubah ukuran, font, atau ketebalan baris dari panel format. */
   const styleBox = useCallback(
     (patch) => {
       const p = pageOf(doc, pageRef.current);
@@ -301,6 +338,12 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
           box.style.setProperty('--size', round1(item.size));
         }
         if (patch.bold !== undefined) box.style.setProperty('--fw', item.bold ? 700 : 400);
+        if (patch.weight !== undefined) box.style.setProperty('--fw', item.weight);
+        if (patch.italic !== undefined) box.style.setProperty('--fi', item.italic ? 'italic' : 'normal');
+        if (patch.font !== undefined) box.style.setProperty('--ff', "'" + item.font + "', Arial");
+        if (patch.color !== undefined) {
+          box.style.color = /^[0-9a-fA-F]{6}$/.test(item.color || '') ? '#' + item.color : '';
+        }
         box.dataset.edited = 'true';
         fitText(box);
       }
@@ -311,6 +354,337 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     [doc, styleIndex, markDirty, pushHistory],
   );
 
+  /** Salin baris terpilih ke posisi sedikit di bawahnya. */
+  const duplicateItem = useCallback(() => {
+    const p = pageOf(doc, pageRef.current);
+    if (!p || styleIndex === null || !p.items[styleIndex]) return;
+    const src = p.items[styleIndex];
+    const width = src.right - src.x;
+    const height = src.bottom - src.y;
+    const x = clamp(round1(src.x + 14), 0, Math.max(0, p.width - width));
+    const y = clamp(round1(src.y + 14), 0, Math.max(0, p.height - height));
+    const copy = {
+      ...src,
+      x,
+      y,
+      right: x + width,
+      bottom: y + height,
+      before: src.before ?? src.text,
+      edited: true,
+      styleEdited: true,
+    };
+    delete copy.moved;
+    p.items.push(copy);
+    setStyleIndex(p.items.length - 1);
+    setFocused(p.items.length - 1);
+    pushHistory();
+    markDirty();
+    bump();
+  }, [doc, markDirty, pushHistory, styleIndex]);
+
+  /** Hapus baris dari halaman. Teks dikosongkan agar indeks elemen lain tetap. */
+  const deleteItem = useCallback(() => {
+    const p = pageOf(doc, pageRef.current);
+    if (!p || styleIndex === null || !p.items[styleIndex]) return;
+    const item = p.items[styleIndex];
+    item.before ??= item.text;
+    item.text = '';
+    item.edited = true;
+    item.styleEdited = true;
+    setStyleIndex(null);
+    setFocused(null);
+    pushHistory();
+    markDirty();
+    bump();
+  }, [doc, markDirty, pushHistory, styleIndex]);
+
+  const selectShape = (index) => {
+    setShapeSel(index);
+    setStyleIndex(null);
+    setFocused(null);
+  };
+
+  const patchShape = useCallback(
+    (patch) => {
+      const p = pageOf(doc, pageRef.current);
+      const shape = p && shapeSel !== null ? (p.shapes || [])[shapeSel] : null;
+      if (!shape) return;
+      Object.assign(shape, patch);
+      pushHistory();
+      markDirty();
+      bump();
+    },
+    [doc, markDirty, pushHistory, shapeSel],
+  );
+
+  const duplicateShape = useCallback(() => {
+    const p = pageOf(doc, pageRef.current);
+    const shape = p && shapeSel !== null ? (p.shapes || [])[shapeSel] : null;
+    if (!shape) return;
+    if (!Array.isArray(p.shapes)) p.shapes = [];
+    const dx = 14;
+    const dy = 14;
+    const copy = {
+      ...shape,
+      x: clamp(round1(shape.x + dx), 0, p.width),
+      y: clamp(round1(shape.y + dy), 0, p.height),
+      right: clamp(round1(shape.right + dx), 0, p.width),
+      bottom: clamp(round1(shape.bottom + dy), 0, p.height),
+    };
+    p.shapes.push(copy);
+    setShapeSel(p.shapes.length - 1);
+    pushHistory();
+    markDirty();
+    bump();
+  }, [doc, markDirty, pushHistory, shapeSel]);
+
+  const deleteShape = useCallback(() => {
+    const p = pageOf(doc, pageRef.current);
+    if (!p || shapeSel === null || !Array.isArray(p.shapes)) return;
+    p.shapes.splice(shapeSel, 1);
+    setShapeSel(null);
+    pushHistory();
+    markDirty();
+    bump();
+  }, [doc, markDirty, pushHistory, shapeSel]);
+
+  const moveShapeLayer = useCallback(
+    (direction) => {
+      const p = pageOf(doc, pageRef.current);
+      if (!p || shapeSel === null || !Array.isArray(p.shapes)) return;
+      const next = shapeSel + direction;
+      if (next < 0 || next >= p.shapes.length) return;
+      const [shape] = p.shapes.splice(shapeSel, 1);
+      p.shapes.splice(next, 0, shape);
+      setShapeSel(next);
+      pushHistory();
+      markDirty();
+      bump();
+    },
+    [doc, markDirty, pushHistory, shapeSel],
+  );
+
+  /** Titik halaman dari sebuah kejadian pointer. */
+  const pointOn = (event) => {
+    const p = pageOf(doc, pageRef.current);
+    const stage = stageRef.current;
+    if (!p || !stage) return null;
+    const rect = stage.getBoundingClientRect();
+    return {
+      p,
+      x: clamp(round1((event.clientX - rect.left) / z), 0, p.width),
+      y: clamp(round1((event.clientY - rect.top) / z), 0, p.height),
+    };
+  };
+
+  /** Sisipkan teks baru. `preset` dipakai tombol simbol supaya ukurannya pas. */
+  const addTextAt = useCallback(
+    (x, y, preset) => {
+      const p = pageOf(doc, pageRef.current);
+      if (!p) return null;
+      const base = styleIndex !== null ? p.items[styleIndex] : null;
+      const font = preset?.font || (base && (base.fontName || base.font)) || 'Arial';
+      const size = preset?.size || (base && base.size > 0 ? base.size : round1(14 * (p.scale || 1)));
+      const height = round1(size * 1.4);
+      const width = preset?.wide
+        ? round1(size * 1.8)
+        : Math.max(60, Math.min(round1(size * 7), Math.max(24, p.width - x)));
+      const item = {
+        text: preset?.text || 'Teks baru',
+        x: clamp(x, 0, Math.max(0, p.width - 12)),
+        y: clamp(y, 0, Math.max(0, p.height - 12)),
+        size,
+        font,
+        fontName: font,
+        weight: Number(base?.weight) || (base?.bold ? 700 : 400),
+        bold: Boolean(base?.bold),
+        italic: Boolean(base?.italic),
+        edited: true,
+      };
+      if (base?.color) item.color = base.color;
+      item.right = clamp(item.x + width, 0, p.width);
+      item.bottom = clamp(item.y + height, 0, p.height);
+      p.items.push(item);
+      const index = p.items.length - 1;
+      setStyleIndex(index);
+      setFocused(index);
+      setShapeSel(null);
+      setTool(null);
+      pushHistory();
+      markDirty();
+      bump();
+      if (preset && preset.focus === false) return index;
+      requestAnimationFrame(() => {
+        const el = hostRef.current && hostRef.current.querySelector('.tx[data-i="' + index + '"]');
+        if (el) focusBox(el);
+      });
+      return index;
+    },
+    [doc, markDirty, pushHistory, styleIndex],
+  );
+
+  /** Tambahkan bentuk kosong di titik tekan; ukuran menyusul saat digeser. */
+  function addShapeAt(type, x, y) {
+    const p = pageOf(doc, pageRef.current);
+    if (!p) return null;
+    if (!Array.isArray(p.shapes)) p.shapes = [];
+    p.shapes.push({ type, x, y, right: x, bottom: y, color: inkColor(), thickness: 2 });
+    const index = p.shapes.length - 1;
+    setShapeSel(index);
+    setStyleIndex(null);
+    setFocused(null);
+    bump();
+    return index;
+  }
+
+  // Satu penangan untuk menyisipkan, menggeser, dan mengubah ukuran bentuk.
+  // Alat sisip hanya bertahan sampai satu elemen ditempatkan.
+  const shapeDrag = useRef(null);
+  useEffect(() => {
+    const target = hostRef.current;
+    if (!target) return undefined;
+
+    const down = (event) => {
+      if (event.button !== 0) return;
+      const node = event.target;
+      const handle = node.closest && node.closest('[data-handle]');
+
+      if (tool) {
+        const point = pointOn(event);
+        if (!point) return;
+        if (tool === 'text') addTextAt(point.x, point.y);
+        else {
+          const index = addShapeAt(tool, point.x, point.y);
+          shapeDrag.current = {
+            mode: 'create',
+            index,
+            id: event.pointerId,
+            zoom: z,
+            from: { x: point.x, y: point.y },
+            started: false,
+            page: { w: point.p.width, h: point.p.height },
+          };
+        }
+        event.preventDefault();
+        return;
+      }
+
+      const hit = handle || (node.closest && node.closest('[data-shape]'));
+      if (!hit) {
+        // Klik di luar teks/bentuk melepas pilihan supaya panel Format tidak
+        // tertinggal menunjuk elemen yang sudah tidak terlihat aktif.
+        if (shapeSel !== null) setShapeSel(null);
+        return;
+      }
+      const index = Number(handle ? handle.dataset.handle : hit.dataset.shape);
+      const p = pageOf(doc, pageRef.current);
+      const shape = p && Array.isArray(p.shapes) ? p.shapes[index] : null;
+      if (!p || !shape) return;
+      event.stopPropagation();
+      setShapeSel(index);
+      setStyleIndex(null);
+      setFocused(null);
+      shapeDrag.current = {
+        mode: handle ? 'resize' : 'move',
+        index,
+        id: event.pointerId,
+        zoom: z,
+        x: event.clientX,
+        y: event.clientY,
+        started: false,
+        orig: { x: shape.x, y: shape.y, right: shape.right, bottom: shape.bottom },
+        page: { w: p.width, h: p.height },
+      };
+      try {
+        hit.setPointerCapture(event.pointerId);
+      } catch {
+        /* pointer capture tidak selalu tersedia */
+      }
+    };
+
+    const move = (event) => {
+      const drag = shapeDrag.current;
+      if (!drag || event.pointerId !== drag.id) return;
+      const p = pageOf(doc, pageRef.current);
+      const shape = p && Array.isArray(p.shapes) ? p.shapes[drag.index] : null;
+      if (!p || !shape) return;
+
+      if (drag.mode === 'create') {
+        const point = pointOn(event);
+        if (!point) return;
+        if (!drag.started) {
+          if (Math.abs(point.x - drag.from.x) < 3 && Math.abs(point.y - drag.from.y) < 3) return;
+          drag.started = true;
+        }
+        shape.right = point.x;
+        shape.bottom = point.y;
+        bump();
+        event.preventDefault();
+        return;
+      }
+
+      const dx = (event.clientX - drag.x) / drag.zoom;
+      const dy = (event.clientY - drag.y) / drag.zoom;
+      if (!drag.started) {
+        if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+        drag.started = true;
+        if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      }
+      if (drag.mode === 'resize') {
+        shape.right = clamp(round1(drag.orig.right + dx), 0, p.width);
+        shape.bottom = clamp(round1(drag.orig.bottom + dy), 0, p.height);
+      } else {
+        // Geser utuh: batas halaman membatasi perpindahan, bukan mengecilkan bentuk.
+        const moveX = clamp(dx, -drag.orig.x, Math.max(0, p.width - drag.orig.right));
+        const moveY = clamp(dy, -drag.orig.y, Math.max(0, p.height - drag.orig.bottom));
+        shape.x = round1(drag.orig.x + moveX);
+        shape.y = round1(drag.orig.y + moveY);
+        shape.right = round1(drag.orig.right + moveX);
+        shape.bottom = round1(drag.orig.bottom + moveY);
+      }
+      bump();
+      event.preventDefault();
+    };
+
+    const up = (event) => {
+      const drag = shapeDrag.current;
+      if (!drag || (event && event.pointerId !== drag.id)) return;
+      shapeDrag.current = null;
+      const p = pageOf(doc, pageRef.current);
+      const shape = p && Array.isArray(p.shapes) ? p.shapes[drag.index] : null;
+      if (!shape) return;
+
+      if (drag.mode === 'create') {
+        // Klik tanpa geser tetap menghasilkan bentuk dengan ukuran awal.
+        if (Math.abs(shape.right - shape.x) < 8 && Math.abs(shape.bottom - shape.y) < 8) {
+          const stroke = shape.type === 'line' || shape.type === 'arrow';
+          shape.right = clamp(shape.x + (stroke ? 120 : 140), 0, p.width);
+          shape.bottom = clamp(shape.y + (stroke ? 0 : 80), 0, p.height);
+        }
+        setTool(null);
+        pushHistory();
+        markDirty();
+        bump();
+        return;
+      }
+      if (!drag.started) return;
+      pushHistory();
+      markDirty();
+      bump();
+    };
+
+    target.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      target.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, [addTextAt, doc, markDirty, pushHistory, shapeSel, tool, z]);
+
   // Geser kotak dengan tarik. Klik tanpa menggeser tetap dipakai untuk mengetik.
   useEffect(() => {
     const target = hostRef.current;
@@ -320,6 +694,8 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       if (event.button !== 0) return;
       const el = event.target.closest && event.target.closest('.tx[data-drag="1"]');
       if (!el) return;
+      // Fokus ke teks berarti bentuk tidak lagi jadi pilihan aktif.
+      setShapeSel((current) => (current === null ? current : null));
       const p = pageOf(doc, pageRef.current);
       const item = p && p.items[+el.dataset.i];
       if (!p || !item) return;
@@ -429,6 +805,36 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
           redo();
           return;
         }
+        if (key === 'd') {
+          event.preventDefault();
+          if (shapeSel !== null) duplicateShape();
+          else if (styleIndex !== null) duplicateItem();
+          return;
+        }
+      }
+      if (event.key === 'Escape' && tool) {
+        setTool(null);
+        return;
+      }
+      if (
+        event.key === 'Escape' &&
+        shapeSel !== null &&
+        !(event.target.closest && event.target.closest('.tx,.cell-tx'))
+      ) {
+        setShapeSel(null);
+        return;
+      }
+      // Hapus elemen terpilih. Tidak aktif saat mengetik atau saat fokus berada
+      // di kontrol toolbar, supaya teks dan tombol tetap bisa dipakai normal.
+      if (
+        (event.key === 'Delete' || event.key === 'Backspace') &&
+        shapeSel !== null &&
+        !event.target.isContentEditable &&
+        !/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(event.target.tagName)
+      ) {
+        event.preventDefault();
+        deleteShape();
+        return;
       }
       const box = event.target.closest && event.target.closest('.tx,.cell-tx');
       if (box) {
@@ -503,6 +909,9 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
 
   const boxes = [];
   currentPage.items.forEach((item, index) => {
+    // Teks yang dikosongkan lewat tombol Hapus tidak digambar lagi, sama seperti
+    // hasil ekspor PDF yang juga melewati baris kosong.
+    if (!String(item.text ?? '').trim()) return;
     const cx = (item.x + item.right) / 2;
     const cy = (item.y + item.bottom) / 2;
     if (tables.length && insideAnyTable(tables, cx, cy)) return;
@@ -684,121 +1093,320 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
         .filter(Boolean)
         .join(' · ')
     : '';
-  const showStyle = Boolean(pdf && styleItem && currentPage.method !== 'Teks PDF');
+  const showStyle = Boolean(pdf && styleItem);
   const styleOrigin = styleItem ? styleItem.moved || styleItem : null;
+  const shape = shapeSel !== null ? (currentPage.shapes || [])[shapeSel] : null;
+  const shapeEnd = (currentPage.shapes || []).length - 1;
+  const shapeSize = shape ? Math.max(0.5, Number(shape.thickness) || 2) : 2;
+  const formatFont = styleItem ? styleItem.fontName || styleItem.font || 'Arial' : 'Arial';
+  const formatWeight = styleItem && Number(styleItem.weight) >= 600 ? 700 : 400;
+  const selectedColor = shape
+    ? /^[0-9a-fA-F]{6}$/.test(shape.color || '')
+      ? shape.color
+      : inkColor()
+    : styleItem && /^[0-9a-fA-F]{6}$/.test(styleItem.color || '')
+      ? styleItem.color
+      : inkColor();
+  const toolLabel = tool ? (SHAPE_TOOLS.find(([id]) => id === tool) || [])[1] : '';
+  const thicknessOf = (s) => Math.max(0.5, Number(s.thickness) || 2);
+  const strokeOf = (s) => '#' + (/^[0-9a-fA-F]{6}$/.test(s.color || '') ? s.color : inkColor());
+  const fillOf = (s) => {
+    if (/^[0-9a-fA-F]{6}$/.test(s.fillColor || '')) return s.fillColor;
+    if (/^[0-9a-fA-F]{6}$/.test(s.color || '')) return s.color;
+    return inkColor();
+  };
 
   return (
     <>
       <div className="editor-toolbar" role="toolbar" aria-label="Alat editor">
-        <div className="ed-group" role="group" aria-label="Halaman">
+        <div className="ed-row">
+          <div className="ed-group" role="group" aria-label="Halaman">
+            <button
+              type="button"
+              className="ed-btn"
+              disabled={index <= 0}
+              aria-label="Halaman sebelumnya"
+              onClick={() => goPage(doc.result.pages[index - 1].page)}
+            >
+              <Icon name="chevron-left" />
+            </button>
+            <span className="ed-page" aria-live="polite">
+              Halaman {index + 1} / {doc.result.pages.length}
+            </span>
+            <button
+              type="button"
+              className="ed-btn"
+              disabled={index >= doc.result.pages.length - 1}
+              aria-label="Halaman berikutnya"
+              onClick={() => goPage(doc.result.pages[index + 1].page)}
+            >
+              <Icon name="chevron-right" />
+            </button>
+          </div>
+          <div className="ed-group" role="group" aria-label="Perbesaran">
+            <button type="button" className="ed-btn" aria-label="Perkecil" onClick={() => zoomBy(1 / 1.2)}>
+              −
+            </button>
+            <span className="ed-zoom">{Math.round(z * 100)}%</span>
+            <button type="button" className="ed-btn" aria-label="Perbesar" onClick={() => zoomBy(1.2)}>
+              +
+            </button>
+            <button
+              type="button"
+              className="ed-btn"
+              onClick={() => {
+                fitDone.current = true;
+                setZ(1);
+              }}
+            >
+              Reset
+            </button>
+          </div>
+          <button type="button" className="ed-btn" aria-pressed={compare} onClick={() => setCompare((v) => !v)}>
+            {compare ? 'Lihat bersih' : 'Lihat asli'}
+          </button>
           <button
             type="button"
             className="ed-btn"
-            disabled={index <= 0}
-            aria-label="Halaman sebelumnya"
-            onClick={() => goPage(doc.result.pages[index - 1].page)}
+            aria-pressed={onlyUncertain}
+            disabled={!uncertain && !onlyUncertain}
+            title={uncertain ? 'Tampilkan hanya teks dengan keyakinan rendah' : 'Semua teks sudah dibaca dengan yakin'}
+            onClick={() => setOnlyUncertain((v) => !v)}
           >
-            <Icon name="chevron-left" />
+            Hanya ragu{uncertain ? ` (${uncertain})` : ''}
           </button>
-          <span className="ed-page" aria-live="polite">
-            Halaman {index + 1} / {doc.result.pages.length}
+          <span className="save-state" data-state={saveState} role="status" aria-live="polite">
+            {saveLabel(saveState, savedAt)}
           </span>
-          <button
-            type="button"
-            className="ed-btn"
-            disabled={index >= doc.result.pages.length - 1}
-            aria-label="Halaman berikutnya"
-            onClick={() => goPage(doc.result.pages[index + 1].page)}
-          >
-            <Icon name="chevron-right" />
-          </button>
         </div>
-        <div className="ed-group" role="group" aria-label="Perbesaran">
-          <button type="button" className="ed-btn" aria-label="Perkecil" onClick={() => zoomBy(1 / 1.2)}>
-            −
-          </button>
-          <span className="ed-zoom">{Math.round(z * 100)}%</span>
-          <button type="button" className="ed-btn" aria-label="Perbesar" onClick={() => zoomBy(1.2)}>
-            +
-          </button>
-          <button
-            type="button"
-            className="ed-btn"
-            onClick={() => {
-              fitDone.current = true;
-              setZ(1);
-            }}
-          >
-            Reset
-          </button>
-        </div>
-        <button type="button" className="ed-btn" aria-pressed={compare} onClick={() => setCompare((v) => !v)}>
-          {compare ? 'Lihat bersih' : 'Lihat asli'}
-        </button>
-        <button
-          type="button"
-          className="ed-btn"
-          aria-pressed={onlyUncertain}
-          disabled={!uncertain && !onlyUncertain}
-          title={uncertain ? 'Tampilkan hanya teks dengan keyakinan rendah' : 'Semua teks sudah dibaca dengan yakin'}
-          onClick={() => setOnlyUncertain((v) => !v)}
-        >
-          Hanya ragu{uncertain ? ` (${uncertain})` : ''}
-        </button>
-        <span className="ed-info" role="status" aria-live="polite">
-          {infoText}
-        </span>
-        <span className="scan-style" hidden={!showStyle}>
-          {showStyle ? (
-            <>
-              <span
-                className="scan-sample"
-                role="img"
-                aria-label="Potongan teks asli"
-                title="Potongan teks asli"
-                style={{
-                  width: round1(styleOrigin.right - styleOrigin.x) + 'px',
-                  height: round1(styleOrigin.bottom - styleOrigin.y) + 'px',
-                  backgroundImage: `url('/api/docs/${doc.id}/pages/${currentPage.page}/original')`,
-                  backgroundSize: `${currentPage.width}px ${currentPage.height}px`,
-                  backgroundPosition: `-${styleOrigin.x}px -${styleOrigin.y}px`,
-                }}
-              />
-              <label>
-                Ukuran (pt){' '}
-                <input
-                  key={'size' + focused}
-                  type="number"
-                  min="1"
-                  max="200"
-                  step="0.1"
-                  defaultValue={round1(styleSize / (currentPage.scale || 1))}
+
+        {pdf ? (
+          <div className="ed-row ed-tools">
+            <div className="ed-group" role="group" aria-label="Sisipkan elemen">
+              <span className="ed-label">Sisip</span>
+              {SHAPE_TOOLS.map(([id, label, hint]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="ed-btn"
+                  aria-pressed={tool === id}
+                  title={hint}
+                  onClick={() => setTool(tool === id ? null : id)}
+                >
+                  {label}
+                </button>
+              ))}
+              <label className="ed-select-wrap">
+                <span className="sr-only">Sisipkan simbol</span>
+                <select
+                  className="ed-select"
+                  value=""
                   onChange={(event) => {
-                    const value = event.target.valueAsNumber;
-                    if (!Number.isFinite(value) || value <= 0) return;
-                    styleBox({ size: value * (currentPage.scale || 1) });
+                    const symbol = event.target.value;
+                    if (!symbol) return;
+                    const p = pageOf(doc, page);
+                    if (p) {
+                      addTextAt(p.width / 2 - 16, p.height / 2, {
+                        text: symbol,
+                        size: round1(24 * (p.scale || 1)),
+                        wide: true,
+                        focus: false,
+                      });
+                    }
                   }}
-                />
+                >
+                  <option value="">Simbol…</option>
+                  {SYMBOLS.map((symbol) => (
+                    <option key={symbol} value={symbol}>
+                      {symbol}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={Boolean(styleItem && styleItem.bold)}
-                  onChange={(event) => styleBox({ bold: event.target.checked })}
-                />{' '}
-                Tebal
-              </label>
-            </>
-          ) : null}
-        </span>
-        <span className="save-state" data-state={saveState} role="status" aria-live="polite">
-          {saveLabel(saveState, savedAt)}
-        </span>
+            </div>
+
+            {styleItem ? (
+              <div className="ed-group" role="group" aria-label="Format teks">
+                <span className="ed-label">Format</span>
+                <label className="ed-field">
+                  <span className="ed-field-name">Font</span>
+                  <select
+                    className="ed-select"
+                    value={formatFont}
+                    onChange={(event) => styleBox({ font: event.target.value, fontName: event.target.value })}
+                  >
+                    {FONT_CHOICES.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="ed-field">
+                  <span className="ed-field-name">Ukuran</span>
+                  <input
+                    key={'pt' + styleIndex}
+                    className="ed-input"
+                    type="number"
+                    min="4"
+                    max="120"
+                    step="0.5"
+                    defaultValue={round1(styleSize / (currentPage.scale || 1))}
+                    onChange={(event) => {
+                      const value = event.target.valueAsNumber;
+                      if (!Number.isFinite(value) || value <= 0) return;
+                      styleBox({ size: Math.min(200, value * (currentPage.scale || 1)) });
+                    }}
+                  />
+                </label>
+                <label className="ed-field">
+                  <span className="ed-field-name">Ketebalan</span>
+                  <select
+                    className="ed-select"
+                    value={formatWeight}
+                    onChange={(event) => {
+                      const weight = Number(event.target.value);
+                      styleBox({ weight, bold: weight >= 700 });
+                    }}
+                  >
+                    {WEIGHT_CHOICES.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="ed-btn ed-italic"
+                  aria-pressed={Boolean(styleItem.italic)}
+                  aria-label="Huruf miring"
+                  title="Huruf miring"
+                  onClick={() => styleBox({ italic: !styleItem.italic })}
+                >
+                  I
+                </button>
+                <label className="ed-field ed-color">
+                  <span className="ed-field-name">Warna</span>
+                  <input
+                    type="color"
+                    value={'#' + selectedColor}
+                    onChange={(event) => styleBox({ color: event.target.value.replace('#', '') })}
+                  />
+                </label>
+                {showStyle && styleOrigin && currentPage.method !== 'Teks PDF' ? (
+                  <span
+                    className="scan-sample"
+                    role="img"
+                    aria-label="Potongan teks asli"
+                    title="Potongan teks asli"
+                    style={{
+                      width: round1(styleOrigin.right - styleOrigin.x) + 'px',
+                      height: round1(styleOrigin.bottom - styleOrigin.y) + 'px',
+                      backgroundImage: `url('/api/docs/${doc.id}/pages/${currentPage.page}/original')`,
+                      backgroundSize: `${currentPage.width}px ${currentPage.height}px`,
+                      backgroundPosition: `-${styleOrigin.x}px -${styleOrigin.y}px`,
+                    }}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+
+            {shape ? (
+              <div className="ed-group" role="group" aria-label="Format bentuk">
+                <span className="ed-label">{SHAPE_LABEL[shape.type] || 'Bentuk'}</span>
+                <label className="ed-field ed-color">
+                  <span className="ed-field-name">Warna</span>
+                  <input
+                    type="color"
+                    value={'#' + selectedColor}
+                    onChange={(event) => patchShape({ color: event.target.value.replace('#', '') })}
+                  />
+                </label>
+                <label className="ed-field">
+                  <span className="ed-field-name">Tebal</span>
+                  <input
+                    key={'th' + shapeSel}
+                    className="ed-input is-narrow"
+                    type="number"
+                    min="0.5"
+                    max="20"
+                    step="0.5"
+                    defaultValue={shapeSize}
+                    onChange={(event) => {
+                      const value = event.target.valueAsNumber;
+                      if (!Number.isFinite(value) || value <= 0) return;
+                      patchShape({ thickness: Math.min(20, value) });
+                    }}
+                  />
+                </label>
+                {shape.type === 'rect' || shape.type === 'ellipse' ? (
+                  <label className="ed-check">
+                    <input
+                      type="checkbox"
+                      checked={shape.fill === true}
+                      onChange={(event) => patchShape({ fill: event.target.checked })}
+                    />{' '}
+                    Isi
+                  </label>
+                ) : null}
+                <button
+                  type="button"
+                  className="ed-btn"
+                  aria-label="Kirim ke belakang"
+                  title="Kirim ke belakang"
+                  disabled={shapeSel <= 0}
+                  onClick={() => moveShapeLayer(-1)}
+                >
+                  <Icon name="layers-half" />
+                </button>
+                <button
+                  type="button"
+                  className="ed-btn"
+                  aria-label="Bawa ke depan"
+                  title="Bawa ke depan"
+                  disabled={shapeSel >= shapeEnd}
+                  onClick={() => moveShapeLayer(1)}
+                >
+                  <Icon name="layers" />
+                </button>
+              </div>
+            ) : null}
+
+            <div className="ed-group" role="group" aria-label="Elemen terpilih">
+              <span className="ed-label">Elemen</span>
+              <button
+                type="button"
+                className="ed-btn"
+                disabled={!styleItem && !shape}
+                title="Duplikat (Ctrl+D)"
+                onClick={() => (shape ? duplicateShape() : duplicateItem())}
+              >
+                Duplikat
+              </button>
+              <button
+                type="button"
+                className="ed-btn ed-danger"
+                disabled={!styleItem && !shape}
+                title="Hapus (Del)"
+                onClick={() => (shape ? deleteShape() : deleteItem())}
+              >
+                Hapus
+              </button>
+            </div>
+
+            <span className="ed-hintbar" role="status" aria-live="polite">
+              {tool ? `Klik atau tarik di halaman untuk menaruh ${toolLabel.toLowerCase()}. Esc untuk batal.` : infoText}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <div className="editor-host" ref={hostRef}>
         <div
           className="page-stage"
+          ref={stageRef}
+          data-tool={tool || undefined}
           data-pdf={pdf ? 'true' : 'false'}
           data-compare={compare ? 'true' : 'false'}
           data-uncertain={onlyUncertain ? 'true' : 'false'}
@@ -825,6 +1433,125 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
           <div className="tx-layer">
             {boxes.map((box) => box.node)}
             {cells}
+            {(currentPage.shapes || []).length || shape ? (
+              <svg
+                className="shape-layer"
+                viewBox={`0 0 ${round1(currentPage.width)} ${round1(currentPage.height)}`}
+                preserveAspectRatio="none"
+                role="group"
+                aria-label="Bentuk tambahan pada halaman"
+              >
+                {(currentPage.shapes || []).map((s, si) => {
+                  const color = strokeOf(s);
+                  const weight = thicknessOf(s);
+                  const label = `${SHAPE_LABEL[s.type] || 'Bentuk'} ${si + 1}`;
+                  const props = {
+                    'data-shape': si,
+                    tabIndex: 0,
+                    role: 'img',
+                    'aria-label': label,
+                    className: 'shape-hit' + (shapeSel === si ? ' is-selected' : ''),
+                    onFocus: () => selectShape(si),
+                  };
+                  if (s.type === 'line' || s.type === 'arrow') {
+                    const head = Math.max(6, weight * 3.2);
+                    const angle = Math.atan2(s.bottom - s.y, s.right - s.x);
+                    return (
+                      <g key={'sh' + si} {...props}>
+                        <title>{label}</title>
+                        {/* Bidang sentuh transparan: garis 2px terlalu sulit diklik. */}
+                        <line
+                          x1={s.x}
+                          y1={s.y}
+                          x2={s.right}
+                          y2={s.bottom}
+                          stroke="transparent"
+                          strokeWidth={Math.max(14, weight * 3)}
+                          strokeLinecap="round"
+                        />
+                        <line
+                          x1={s.x}
+                          y1={s.y}
+                          x2={s.right}
+                          y2={s.bottom}
+                          stroke={color}
+                          strokeWidth={weight}
+                          strokeLinecap="round"
+                        />
+                        {s.type === 'arrow'
+                          ? [-1, 1].map((side) => {
+                              const theta = angle + (side * Math.PI) / 6;
+                              return (
+                                <line
+                                  key={side}
+                                  x1={s.right - head * Math.cos(theta)}
+                                  y1={s.bottom - head * Math.sin(theta)}
+                                  x2={s.right}
+                                  y2={s.bottom}
+                                  stroke={color}
+                                  strokeWidth={weight}
+                                  strokeLinecap="round"
+                                />
+                              );
+                            })
+                          : null}
+                      </g>
+                    );
+                  }
+                  const left = Math.min(s.x, s.right);
+                  const top = Math.min(s.y, s.bottom);
+                  const boxW = Math.max(1, Math.abs(s.right - s.x));
+                  const boxH = Math.max(1, Math.abs(s.bottom - s.y));
+                  const fill = s.fill === true ? '#' + fillOf(s) : 'none';
+                  const shared = { fill, stroke: color, strokeWidth: weight };
+                  return s.type === 'ellipse' ? (
+                    <ellipse
+                      key={'sh' + si}
+                      {...props}
+                      cx={left + boxW / 2}
+                      cy={top + boxH / 2}
+                      rx={boxW / 2}
+                      ry={boxH / 2}
+                      {...shared}
+                    >
+                      <title>{label}</title>
+                    </ellipse>
+                  ) : (
+                    <rect key={'sh' + si} {...props} x={left} y={top} width={boxW} height={boxH} {...shared}>
+                      <title>{label}</title>
+                    </rect>
+                  );
+                })}
+                {shape ? (
+                  <g className="shape-select" aria-hidden="true">
+                    <rect
+                      x={Math.min(shape.x, shape.right) - 4}
+                      y={Math.min(shape.y, shape.bottom) - 4}
+                      width={Math.max(1, Math.abs(shape.right - shape.x)) + 8}
+                      height={Math.max(1, Math.abs(shape.bottom - shape.y)) + 8}
+                      fill="none"
+                      stroke={strokeOf(shape)}
+                      strokeWidth="1.5"
+                      strokeDasharray="4 3"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    <rect
+                      className="shape-handle"
+                      data-handle={shapeSel}
+                      x={shape.right - 5}
+                      y={shape.bottom - 5}
+                      width="10"
+                      height="10"
+                      rx="2"
+                      fill="var(--surface)"
+                      stroke={strokeOf(shape)}
+                      strokeWidth="1.5"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                ) : null}
+              </svg>
+            ) : null}
           </div>
         </div>
       </div>

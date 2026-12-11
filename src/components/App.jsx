@@ -289,17 +289,26 @@ export default function App() {
           <button className="account-trigger" type="button" aria-label="Buka menu akun" aria-haspopup="dialog" onClick={() => setAccountOpen(true)}>
             <Icon name="person-circle" />
           </button>
+          <span className="quota-mini" title={`${me.used} dari ${me.limit} halaman terpakai`}>
+            <b>{left}</b> hlm
+          </span>
           <nav aria-label="Ruang kerja">
-            {Object.entries(VIEWS).map(([id, meta]) => (
-              <button
-                key={id}
-                className={view === id ? 'active' : undefined}
-                aria-current={view === id ? 'page' : 'false'}
-                onClick={() => switchView(id)}
-              >
-                <Icon name={meta.icon} />
-                <span>{meta.label}</span>
-              </button>
+            {Object.entries(VIEWS).map(([id, meta], index, list) => (
+              <span key={id} className="nav-slot">
+                {index === 0 || list[index - 1][1].group !== meta.group ? (
+                  <span className="nav-label" aria-hidden="true">
+                    {meta.group}
+                  </span>
+                ) : null}
+                <button
+                  className={view === id ? 'active' : undefined}
+                  aria-current={view === id ? 'page' : 'false'}
+                  onClick={() => switchView(id)}
+                >
+                  <Icon name={meta.icon} />
+                  <span>{meta.label}</span>
+                </button>
+              </span>
             ))}
           </nav>
           <div className="navfoot">

@@ -226,6 +226,25 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
     </button>
   );
 
+  const primaryFormat = pdf ? 'pdf' : (me.formats && me.formats[doc.menu]) || 'xlsx';
+  const primaryBusy = exporting === primaryFormat;
+
+  async function downloadPrimary() {
+    await exportFile(primaryFormat, pdf ? 'positioned' : 'editable', pdf ? '' : undefined);
+  }
+
+  const downloadButton = (
+    <button
+      type="button"
+      className={'btn btn-primary' + (primaryBusy ? ' is-loading' : '')}
+      disabled={primaryBusy}
+      onClick={downloadPrimary}
+    >
+      <Icon name="download" />
+      {primaryBusy ? 'Menyiapkan…' : pdf ? 'Unduh PDF' : 'Unduh ' + primaryFormat.toUpperCase()}
+    </button>
+  );
+
   /* ------------------------------ bukan siap ----------------------------- */
 
   if (busy) {
@@ -303,7 +322,14 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
       <section className="card pad">
         <PdfExportCard />
       </section>
-      <section className="card pad">{dangerZone}</section>
+      <section className="card pad side-actions">
+        <h3>Tindakan lain</h3>
+        <button className="btn btn-light" type="button" onClick={reprocess}>
+          <Icon name="arrow-repeat" />
+          Scan ulang dokumen
+        </button>
+        {dangerZone}
+      </section>
     </>
   ) : (
     <>
@@ -328,15 +354,12 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
           flash={flash}
         />
       </section>
-      <section className="card pad">
-        <div className="review-actions">
-          {saveButton}
-          <button className="btn btn-light" type="button" onClick={reprocess}>
-            <Icon name="arrow-repeat" />
-            Baca ulang
-          </button>
-          {approveButton}
-        </div>
+      <section className="card pad side-actions">
+        <h3>Tindakan lain</h3>
+        <button className="btn btn-light" type="button" onClick={reprocess}>
+          <Icon name="arrow-repeat" />
+          Baca ulang dokumen
+        </button>
         {dangerZone}
       </section>
     </>
@@ -344,10 +367,18 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
 
   return (
     <>
-      <section className="headline">
+      <section className="headline doc-headline">
         {back}
-        <h1 className="doc-title">{doc.name}</h1>
-        {meta}
+        <div className="doc-head">
+          <div className="doc-head-main">
+            <h1 className="doc-title">{doc.name}</h1>
+            {meta}
+          </div>
+          <div className="doc-actions">
+            {saveButton}
+            {pdf ? downloadButton : approveButton}
+          </div>
+        </div>
       </section>
 
       <div className="editor-shell">
@@ -375,37 +406,10 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
               onConflict={onConflict}
             />
           ) : pdf ? (
-            <PdfList doc={doc} setDirty={setDirty} />
+            <PdfList doc={doc} setDirty={setDirty} onSaved={onDocSaved} />
           ) : (
             <Blocks doc={doc} setDirty={setDirty} />
           )}
-
-          <div className="editor-actions">
-            <button
-              type="button"
-              className="btn btn-light"
-              onClick={async () => {
-                const ok = await save();
-                if (ok) flash('Koreksi tersimpan.');
-              }}
-            >
-              <Icon name="save" />
-              {pdf ? 'Simpan' : 'Simpan koreksi'}
-            </button>
-            <button type="button" className="btn btn-light" onClick={reprocess}>
-              <Icon name="arrow-repeat" />
-              {pdf ? 'Scan ulang' : 'Baca ulang'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary ed-download"
-              disabled={exporting === (pdf ? 'pdf' : me.formats[doc.menu] || 'xlsx')}
-              onClick={() => exportFile(pdf ? 'pdf' : me.formats[doc.menu] || 'xlsx', pdf ? 'positioned' : 'editable', pdf ? '' : undefined)}
-            >
-              <Icon name="download" />
-              Unduh
-            </button>
-          </div>
         </section>
 
         <div className="editor-side">{sidebar}</div>
@@ -413,14 +417,7 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
 
       <div className="action-bar">
         {saveButton}
-        {pdf ? (
-          <button className="btn btn-primary" type="button" onClick={() => exportFile('pdf', 'positioned', '')}>
-            <Icon name="download" />
-            Unduh PDF
-          </button>
-        ) : (
-          approveButton
-        )}
+        {pdf ? downloadButton : approveButton}
       </div>
     </>
   );
@@ -446,10 +443,8 @@ function hint(pdf, canvas) {
   if (pdf) {
     return (
       <>
-        Klik satu baris lalu ketik perbaikannya, atau tarik kotaknya untuk memindahkan. Kotak memanjang ke kanan
-        mengikuti panjang teks, jadi kalimat yang lebih panjang tidak terpotong. <kbd>Enter</kbd>/<kbd>Tab</kbd>{' '}
-        pindah baris, <kbd>Esc</kbd> membatalkan, <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan, tahan <kbd>Spasi</kbd>{' '}
-        untuk melihat dokumen asli.
+        Klik baris untuk mengetik, tarik untuk memindah. <kbd>Enter</kbd>/<kbd>Tab</kbd> pindah baris,{' '}
+        <kbd>Esc</kbd> membatalkan, <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan.
       </>
     );
   }
@@ -490,50 +485,63 @@ function PdfList({ doc, setDirty }) {
 
   return (
     <div className="list-editor">
-      {doc.result.pages.map((p, index) => (
-        <details key={p.page} className="list-page" open={index === 0}>
-          <summary>
-            <span>
-              <Icon name="file-earmark-text" />
-              Halaman {p.page}
-            </span>
-            <span className="muted-line">{p.items.length} baris</span>
-          </summary>
-          <div className="list-body">
-            <img className="list-thumb" src={'/api/docs/' + doc.id + '/pages/' + p.page + '/thumb'} alt={`Pratinjau halaman ${p.page}`} loading="lazy" />
-            <ol className="list-rows">
-              {p.items.map((item, i) => (
-                <li key={i} className="list-row">
-                  <span className="list-num" aria-hidden="true">
-                    {i + 1}
-                  </span>
-                  <textarea
-                    className="form-control list-input"
-                    rows={1}
-                    defaultValue={item.text}
-                    aria-label={`Baris ${i + 1} halaman ${p.page}`}
-                    spellCheck="false"
-                    onInput={(event) => {
-                      autoGrow(event.target);
-                      const text = event.target.value.replace(/\s+/g, ' ').trim();
-                      if (item.text !== text) {
-                        item.before ??= item.text;
-                        item.text = text;
-                        item.edited = Boolean(item.moved) || Boolean(item.styleEdited) || text !== item.before;
-                        setDirty(true);
-                      }
-                    }}
-                    onBlur={(event) => {
-                      event.target.value = item.text;
-                      autoGrow(event.target);
-                    }}
-                  />
-                </li>
-              ))}
-            </ol>
-          </div>
-        </details>
-      ))}
+      {doc.result.pages.map((p, index) => {
+        // Setelah halaman disunting, pratinjau harus memakai hasil simpan (bukan
+        // halaman asli), supaya gambar dan baris teks di bawahnya tidak berbeda.
+        const changed = p.items.some((item) => item.edited) || (p.shapes || []).length > 0;
+        const thumb = changed
+          ? '/api/docs/' + doc.id + '/pages/' + p.page + '/edited?rev=' + doc.rev
+          : '/api/docs/' + doc.id + '/pages/' + p.page + '/thumb';
+        return (
+          <details key={p.page} className="list-page" open={index === 0}>
+            <summary>
+              <span>
+                <Icon name="file-earmark-text" />
+                Halaman {p.page}
+              </span>
+              <span className="muted-line">{p.items.length} baris</span>
+            </summary>
+            <div className="list-body">
+              <img
+                className="list-thumb"
+                src={thumb}
+                alt={changed ? `Pratinjau hasil edit halaman ${p.page}` : `Pratinjau halaman ${p.page}`}
+                loading="lazy"
+              />
+              <ol className="list-rows">
+                {p.items.map((item, i) => (
+                  <li key={i} className="list-row">
+                    <span className="list-num" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <textarea
+                      className="form-control list-input"
+                      rows={1}
+                      defaultValue={item.text}
+                      aria-label={`Baris ${i + 1} halaman ${p.page}`}
+                      spellCheck="false"
+                      onInput={(event) => {
+                        autoGrow(event.target);
+                        const text = event.target.value.replace(/\s+/g, ' ').trim();
+                        if (item.text !== text) {
+                          item.before ??= item.text;
+                          item.text = text;
+                          item.edited = Boolean(item.moved) || Boolean(item.styleEdited) || text !== item.before;
+                          setDirty(true);
+                        }
+                      }}
+                      onBlur={(event) => {
+                        event.target.value = item.text;
+                        autoGrow(event.target);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </details>
+        );
+      })}
     </div>
   );
 }

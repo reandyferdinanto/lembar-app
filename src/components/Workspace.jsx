@@ -170,7 +170,7 @@ export default function Workspace({
 
   return (
     <>
-      <section className="headline">
+      <section className="headline is-tight">
         <h1>{VIEWS[view].label}</h1>
         <p>{VIEWS[view].desc}</p>
       </section>
@@ -187,8 +187,9 @@ export default function Workspace({
         </div>
       ) : null}
 
-      <div className="grid">
-        <form className="card pad" id="scan" onSubmit={submit}>
+      <div className="workbench">
+        <div className="workbench-side">
+          <form className="card pad" id="scan" onSubmit={submit}>
           <div className="rowline">
             <h2>{pdfMode ? 'Unggah PDF atau foto' : 'Pindai dokumen'}</h2>
             <span className="muted-line">{me.vision ? 'AI Vision aktif' : 'OCR lokal'}</span>
@@ -310,32 +311,41 @@ export default function Workspace({
           </div>
         </form>
 
-        <section className="card pad shelf">
-          <Shelf me={me} uploadType={uploadType} pdfMode={pdfMode} />
-        </section>
-      </div>
+          <details className="card pad guide">
+            <summary>
+              <span>
+                <Icon name="info-circle" />
+                Panduan &amp; jenis dokumen
+              </span>
+              <Icon name="chevron-down" />
+            </summary>
+            <div className="guide-body">
+              <Shelf me={me} uploadType={uploadType} pdfMode={pdfMode} />
+            </div>
+          </details>
+        </div>
 
-      <section className="card pad">
-        <div className="rowline">
-          <div>
-            <h2>{pdfMode ? 'Dokumen PDF' : 'Dokumen'}</h2>
-            <p className="muted-line">
-              {visible.length} dari {scoped.length} dokumen
-            </p>
-          </div>
-          {pdfMode ? null : (
-            <label className="inline-field">
-              <span className="sr-only">Saring jenis dokumen</span>
-              <select className="form-control compact" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-                <option value="all">Semua jenis</option>
-                {TYPE_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {TYPES[key].label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+        <section className="card pad workbench-main">
+          <div className="rowline">
+            <div>
+              <h2>{pdfMode ? 'Dokumen PDF' : 'Dokumen'}</h2>
+              <p className="muted-line">
+                {visible.length} dari {scoped.length} dokumen
+              </p>
+            </div>
+            {pdfMode ? null : (
+              <label className="inline-field">
+                <span className="sr-only">Saring jenis dokumen</span>
+                <select className="form-control compact" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+                  <option value="all">Semua jenis</option>
+                  {TYPE_KEYS.map((key) => (
+                    <option key={key} value={key}>
+                      {TYPES[key].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
         </div>
 
         {ready.length ? (
@@ -389,7 +399,8 @@ export default function Workspace({
           onDownload={download}
           onOpen={onOpen}
         />
-      </section>
+        </section>
+      </div>
     </>
   );
 }
@@ -441,7 +452,7 @@ function DocList({ items, scoped, pdfMode, me, statusFilter, setStatusFilter, ty
 
   return (
     <div className="table-responsive" id="doclist">
-      <table className="table">
+      <table className={'table' + (pdfMode ? ' is-pdf' : '')}>
         <thead>
           <tr>
             <th>
