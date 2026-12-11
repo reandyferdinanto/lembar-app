@@ -51,9 +51,11 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
   async function save(approve = false) {
     if (apiRef && apiRef.current) return apiRef.current.save(approve);
     try {
-      const pages = pdf
-        ? doc.result.pages.map((p) => pagePayload(p))
-        : doc.result.pages.map((p) => ({ page: p.page, blocks: p.blocks }));
+      // Halaman dengan `items` disimpan lewat jalur berposisi; halaman tanpa
+      // koordinat (mis. hasil AI Vision) tetap boleh dikirim sebagai blok.
+      const pages = doc.result.pages.map((p) =>
+        pdf && Array.isArray(p.items) && p.items.length ? pagePayload(p) : { page: p.page, blocks: p.blocks },
+      );
       const res = await api('docs/' + doc.id, 'PUT', { pages, approve, rev: doc.rev });
       const fresh = await api('docs/' + doc.id);
       if (res.status) fresh.status = res.status;
@@ -386,7 +388,7 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
           </div>
           <p className="ed-hint">
             <Icon name="info-circle" />
-            <span>{hint(pdf, canvas, canCanvas)}</span>
+            <span>{hint(pdf, canvas, canCanvas, doc.result.pages.some((p) => Array.isArray(p.items) && p.items.length))}</span>
           </p>
 
           {canCanvas ? (
@@ -431,9 +433,17 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
   );
 }
 
-function hint(pdf, canvas, canCanvas) {
+function hint(pdf, canvas, canCanvas, anyItems) {
   if (pdf && !canvas) {
     if (!canCanvas) {
+      if (!anyItems) {
+        return (
+          <>
+            Dokumen ini tidak punya baris berposisi yang bisa digeser. Teks hasil bacanya tetap ditampilkan di daftar
+            halaman; koreksi teks bisa dilakukan di menu <b>Ambil Teks</b>.
+          </>
+        );
+      }
       return <>Dokumen ini tidak punya lapisan teks yang bisa digeser. Sunting teks lewat daftar baris di bawah.</>;
     }
     return (
@@ -481,6 +491,16 @@ function ScanAnim({ title, note }) {
 
 /* ------------------------- editor daftar (sempit) ------------------------ */
 
+/**
+ * Teks datar untuk halaman yang tidak menyimpan koordinat baris (hasil AI
+ * Vision). Dipakai sebagai ganti daftar baris yang bisa disunting.
+ */
+function flatText(page) {
+  return (page.blocks || [])
+    .map((b) => (b.type === 'text' ? b.lines.join('\n') : [b.headers, ...b.rows].map((r) => r.join('\t')).join('\n')))
+    .join('\n\n');
+}
+
 function PdfList({ doc, setDirty }) {
   useEffect(() => {
     document.querySelectorAll('textarea.list-input').forEach(autoGrow);
@@ -489,9 +509,13 @@ function PdfList({ doc, setDirty }) {
   return (
     <div className="list-editor">
       {doc.result.pages.map((p, index) => {
+        // Halaman hasil AI Vision tidak menyimpan koordinat, jadi `items` tidak
+        // ada. Editor ini hanya bisa menggeser baris berposisi; halaman seperti
+        // itu ditampilkan sebagai teks datar supaya seluruh layar tidak gagal.
+        const items = Array.isArray(p.items) ? p.items : [];
         // Setelah halaman disunting, pratinjau harus memakai hasil simpan (bukan
         // halaman asli), supaya gambar dan baris teks di bawahnya tidak berbeda.
-        const changed = p.items.some((item) => item.edited) || (p.shapes || []).length > 0;
+        const changed = items.some((item) => item.edited) || (p.shapes || []).length > 0;
         const thumb = changed
           ? '/api/docs/' + doc.id + '/pages/' + p.page + '/edited?rev=' + doc.rev
           : '/api/docs/' + doc.id + '/pages/' + p.page + '/thumb';
@@ -502,7 +526,7 @@ function PdfList({ doc, setDirty }) {
                 <Icon name="file-earmark-text" />
                 Halaman {p.page}
               </span>
-              <span className="muted-line">{p.items.length} baris</span>
+              <span className="muted-line">{items.length ? `${items.length} baris` : 'teks tanpa posisi'}</span>
             </summary>
             <div className="list-body">
               <img
@@ -511,36 +535,49 @@ function PdfList({ doc, setDirty }) {
                 alt={changed ? `Pratinjau hasil edit halaman ${p.page}` : `Pratinjau halaman ${p.page}`}
                 loading="lazy"
               />
-              <ol className="list-rows">
-                {p.items.map((item, i) => (
-                  <li key={i} className="list-row">
-                    <span className="list-num" aria-hidden="true">
-                      {i + 1}
+              {items.length ? (
+                <ol className="list-rows">
+                  {items.map((item, i) => (
+                    <li key={i} className="list-row">
+                      <span className="list-num" aria-hidden="true">
+                        {i + 1}
+                      </span>
+                      <textarea
+                        className="form-control list-input"
+                        rows={1}
+                        defaultValue={item.text}
+                        aria-label={`Baris ${i + 1} halaman ${p.page}`}
+                        spellCheck="false"
+                        onInput={(event) => {
+                          autoGrow(event.target);
+                          const text = event.target.value.replace(/\s+/g, ' ').trim();
+                          if (item.text !== text) {
+                            item.before ??= item.text;
+                            item.text = text;
+                            item.edited = Boolean(item.moved) || Boolean(item.styleEdited) || text !== item.before;
+                            setDirty(true);
+                          }
+                        }}
+                        onBlur={(event) => {
+                          event.target.value = item.text;
+                          autoGrow(event.target);
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <div className="list-flat">
+                  <p className="list-flat-note">
+                    <Icon name="exclamation-triangle" />
+                    <span>
+                      Halaman ini dibaca tanpa posisi baris (mis. AI Vision), sehingga tidak bisa digeser atau diekspor
+                      dari editor ini. Pindai ulang berkas lewat PDF Editor, atau koreksi teksnya di menu Ambil Teks.
                     </span>
-                    <textarea
-                      className="form-control list-input"
-                      rows={1}
-                      defaultValue={item.text}
-                      aria-label={`Baris ${i + 1} halaman ${p.page}`}
-                      spellCheck="false"
-                      onInput={(event) => {
-                        autoGrow(event.target);
-                        const text = event.target.value.replace(/\s+/g, ' ').trim();
-                        if (item.text !== text) {
-                          item.before ??= item.text;
-                          item.text = text;
-                          item.edited = Boolean(item.moved) || Boolean(item.styleEdited) || text !== item.before;
-                          setDirty(true);
-                        }
-                      }}
-                      onBlur={(event) => {
-                        event.target.value = item.text;
-                        autoGrow(event.target);
-                      }}
-                    />
-                  </li>
-                ))}
-              </ol>
+                  </p>
+                  <pre className="list-flat-text">{flatText(p)}</pre>
+                </div>
+              )}
             </div>
           </details>
         );

@@ -225,12 +225,16 @@ async function drain() {
       try {
         const bytes = Buffer.from(doc.original);
         const pages = await engine.preparePages(bytes, doc.mime);
+        // PDF Editor butuh koordinat tiap baris; AI Vision hanya menghasilkan
+        // blok teks. Dokumen berjenis pdf selalu dibaca lokal, termasuk saat
+        // "Scan ulang", supaya halaman lama yang tanpa posisi bisa diperbaiki.
+        const useVision = doc.kind === 'pdf' ? false : Boolean(doc.vision);
         const result = await engine.readDocument(
           bytes,
           doc.mime,
           pages,
           doc.menu === 'auto' ? 'Data Entry' : doc.menu,
-          Boolean(doc.vision),
+          useVision,
           dataDir,
           dir,
         );

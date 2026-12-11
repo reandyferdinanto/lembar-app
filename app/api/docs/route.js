@@ -28,6 +28,12 @@ export const POST = route(async (request) => {
   if (!(menu === 'auto' || Object.hasOwn(core.MENUS, menu)) || !file) {
     throw core.fail('Pilih jenis dan dokumen.');
   }
+  // AI Vision hanya mengembalikan blok teks tanpa koordinat, sedangkan PDF
+  // Editor wajib punya posisi tiap baris. Tolak di awal dengan pesan jelas
+  // daripada menyimpan dokumen yang tidak bisa digeser sama sekali.
+  if (kind === 'pdf' && vision === 'true') {
+    throw core.fail('AI Vision tidak tersedia di PDF Editor karena hasilnya tanpa posisi teks. Matikan opsi itu atau pakai menu Ambil Teks.');
+  }
   if (vision === 'true' && !core.engine.visionReady()) throw core.fail('AI Vision belum dikonfigurasi.');
 
   const mime = core.detectMime(file.buffer);

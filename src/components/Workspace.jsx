@@ -42,17 +42,20 @@ export default function Workspace({
   const [uploadType, setUploadType] = useState('auto');
   const [vision, setVision] = useState(false);
   const visionTouched = useRef(false);
+  const pdfMode = viewKind(view) === 'pdf';
   // Bila penyedia AI sudah dikonfigurasi, pembacaan AI langsung dipilih agar
   // hasil pertama lebih akurat; pengguna tetap bisa mematikannya per unggahan.
+  // PDF Editor selalu memakai OCR lokal: hasil AI Vision tidak menyimpan posisi
+  // teks, sehingga tidak bisa digeser di kanvas.
   useEffect(() => {
-    if (me.vision && !visionTouched.current) setVision(true);
-  }, [me.vision]);
+    if (pdfMode) setVision(false);
+    else if (me.vision && !visionTouched.current) setVision(true);
+  }, [me.vision, pdfMode]);
   const [scanning, setScanning] = useState(false);
   const [downloading, setDownloading] = useState(null);
   const [zipBusy, setZipBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
-  const pdfMode = viewKind(view) === 'pdf';
   const scoped = docs.filter((d) => kindOf(d) === viewKind(view)).filter((d) => typeFilter === 'all' || d.menu === typeFilter);
   const visible = scoped.filter((d) => matchesFilter(statusFilter, d));
   const ready = visible.filter((d) => isReady(d.status));
@@ -114,7 +117,7 @@ export default function Workspace({
     }
     setScanning(true);
     try {
-      await onScan(picked, { menu: uploadType, vision: me.vision && vision, kind: viewKind(view) });
+      await onScan(picked, { menu: uploadType, vision: me.vision && vision && !pdfMode, kind: viewKind(view) });
       setPicked([]);
       setPreviews([]);
     } finally {
@@ -258,7 +261,7 @@ export default function Workspace({
               <span className="opts-name">Opsi</span>
               <span>
                 {pdfMode
-                  ? 'Mesin baca OCR · simpan PDF'
+                  ? 'OCR lokal · simpan PDF'
                   : `Jenis: ${uploadType === 'auto' ? 'Deteksi otomatis' : TYPES[uploadType].label} · ${me.vision ? 'AI opsional' : 'OCR lokal'}`}
               </span>
             </summary>
@@ -277,9 +280,23 @@ export default function Workspace({
               </label>
             )}
             <label className="check">
-              <input type="checkbox" name="vision" disabled={!me.vision} checked={vision} onChange={(event) => { visionTouched.current = true; setVision(event.target.checked); }} />
+              <input
+                type="checkbox"
+                name="vision"
+                disabled={!me.vision || pdfMode}
+                checked={pdfMode ? false : vision}
+                onChange={(event) => {
+                  visionTouched.current = true;
+                  setVision(event.target.checked);
+                }}
+              />
               <span>
-                {me.vision ? (
+                {pdfMode ? (
+                  <>
+                    <b>PDF Editor memakai OCR lokal.</b> AI Vision tidak menyimpan posisi baris, jadi hasilnya tidak bisa
+                    digeser di kanvas.
+                  </>
+                ) : me.vision ? (
                   <>
                     <b>Baca dengan AI Vision.</b> Halaman dikirim ke penyedia AI, lebih baik untuk tabel dan foto miring.
                   </>

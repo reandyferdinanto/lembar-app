@@ -481,6 +481,12 @@ nav button{position:relative}
 .list-num{font-size:11px;color:var(--muted);text-align:right;padding-top:10px;font-variant-numeric:tabular-nums}
 .list-input{font-size:13.5px;line-height:1.35;min-height:36px;padding:8px 10px;resize:none;overflow:hidden;background:var(--surface);color:var(--ink)}
 .list-input:focus-visible{outline:2px solid var(--focus);outline-offset:1px;border-color:var(--line-strong)}
+/* Halaman tanpa koordinat (hasil AI Vision): teksnya tetap terbaca, tetapi
+   tidak bisa disunting per baris di editor PDF. */
+.list-flat{display:grid;gap:var(--s2);min-width:0}
+.list-flat-note{display:flex;gap:8px;margin:0;padding:var(--s3);border:1px solid var(--sand-line);border-radius:var(--r-md);background:var(--sand-wash);color:var(--sand-ink);font-size:12.5px;line-height:1.5}
+.list-flat-note i{flex:none;margin-top:2px}
+.list-flat-text{margin:0;max-height:280px;overflow:auto;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink);font-family:var(--ff,Arial);font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 /* Pemberitahuan dokumen yang perlu diperiksa, dipakai di daftar tiap menu. */
 .attention{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex-wrap:wrap;margin:0 0 var(--s4);padding:var(--s3) var(--s4);border:1px solid var(--sand-ink);border-radius:var(--r-sm);background:var(--sand);color:var(--ink);font-size:13.5px}
 .attention span{display:flex;align-items:center;gap:8px}
