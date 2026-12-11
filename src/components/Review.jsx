@@ -377,7 +377,7 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
       </section>
 
       <div className="editor-shell">
-        <section className="card pad editor-card">
+        <section className={'card pad editor-card' + (canvas ? ' is-canvas' : '')}>
           <div className="rowline">
             <h2>{pdf ? 'Teks pada halaman' : 'Hasil pindai'}</h2>
             <a className="linkbtn ed-source" href={'/api/docs/' + doc.id + '/source'} target="_blank" rel="noopener">
@@ -406,6 +406,8 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
               kind={kindOf(doc)}
               flash={flash}
               apiRef={apiRef}
+              onBack={onBack}
+              onListMode={() => switchMode(true)}
               onDirty={() => setDirty(true)}
               onClean={() => setDirty(false)}
               onSaved={onDocSaved}

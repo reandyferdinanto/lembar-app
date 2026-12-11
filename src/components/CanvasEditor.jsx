@@ -56,7 +56,7 @@ function inkColor() {
  * sama dengan route handler. Perubahan pada objek itu tidak memicu React, jadi
  * `bump()` dipakai untuk menggambar ulang setelah koreksi atau geser selesai.
  */
-export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSaved, onConflict, apiRef }) {
+export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSaved, onConflict, apiRef, onBack, onListMode }) {
   const pdf = kind === 'pdf';
   const [page, setPage] = useState(doc.result.pages[0].page);
   const [z, setZ] = useState(1);
@@ -226,6 +226,14 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
 
   useEffect(() => () => clearTimeout(saveTimer.current), []);
 
+  // Menandai halaman sedang memakai kanvas layar penuh (lihat app.css). Di
+  // ponsel, judul dokumen dan panel samping disembunyikan agar tidak ada
+  // kontrol ganda yang tetap bisa difokus di belakang overlay.
+  useEffect(() => {
+    document.body.classList.add('canvas-open');
+    return () => document.body.classList.remove('canvas-open');
+  }, []);
+
   // Di layar sempit baris alat menggeser mendatar; pastikan panel Format yang
   // baru muncul ikut terlihat tanpa harus dicari dengan geseran.
   useEffect(() => {
@@ -265,6 +273,48 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [currentPage]);
+
+  // Di ponsel, geser kiri/kanan di atas halaman untuk berpindah antara versi
+  // asli dan hasil edit. Geseran yang dimulai dari teks/bentuk diabaikan karena
+  // itu sedang memindahkan elemen.
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return undefined;
+    let start = null;
+
+    const down = (event) => {
+      if (event.pointerType === 'mouse' || tool) return;
+      if (!window.matchMedia('(max-width: 700px)').matches) return;
+      start = { x: event.clientX, y: event.clientY, id: event.pointerId, cancelled: false };
+    };
+    const move = (event) => {
+      if (!start || event.pointerId !== start.id) return;
+      if (dragRef.current || shapeDrag.current) start.cancelled = true;
+    };
+    const up = (event) => {
+      if (!start || event.pointerId !== start.id) return;
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      const swipe = !start.cancelled && Math.abs(dx) >= 56 && Math.abs(dx) > Math.abs(dy) * 1.6;
+      start = null;
+      if (!swipe) return;
+      setCompare(dx < 0 ? false : true);
+    };
+    const cancel = () => {
+      start = null;
+    };
+
+    host.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    return () => {
+      host.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+    };
+  }, [tool]);
 
   // Font tertanam diunduh sekali, lalu semua kotak diukur ulang.
   useEffect(() => {
@@ -1150,6 +1200,19 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     <>
       <div className="editor-toolbar" role="toolbar" aria-label="Alat editor">
         <div className="ed-row">
+          <div className="ed-group ed-mobile-only" role="group" aria-label="Keluar dari kanvas">
+            {onBack ? (
+              <button type="button" className="ed-btn" onClick={onBack}>
+                <Icon name="chevron-left" />
+                <span>Kembali</span>
+              </button>
+            ) : null}
+            {onListMode ? (
+              <button type="button" className="ed-btn" onClick={onListMode}>
+                Daftar
+              </button>
+            ) : null}
+          </div>
           <div className="ed-group" role="group" aria-label="Halaman">
             <button
               type="button"
@@ -1595,6 +1658,24 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
           </div>
         </div>
       </div>
+
+      <button
+        type="button"
+        className="ed-swipe"
+        aria-pressed={compare}
+        aria-label={
+          compare
+            ? 'Sedang menampilkan versi asli. Ketuk atau geser untuk melihat hasil edit.'
+            : 'Sedang menampilkan hasil edit. Ketuk atau geser untuk melihat versi asli.'
+        }
+        onClick={() => setCompare((value) => !value)}
+      >
+        <span data-on={compare ? 'true' : 'false'}>Asli</span>
+        <span className="ed-swipe-sep" aria-hidden="true">
+          ↔
+        </span>
+        <span data-on={compare ? 'false' : 'true'}>Hasil edit</span>
+      </button>
 
       <p className="ed-legend">
         <span className="lg-swatch" aria-hidden="true" />
