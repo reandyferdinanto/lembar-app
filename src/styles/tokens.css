@@ -22,6 +22,6 @@
   --leaf-wash:rgba(184,223,120,.14);--leaf-edge:rgba(184,223,120,.3);
   --leaf-line:#d7e3c9;--leaf-line-soft:#cbdcc0;--leaf-body:#41523f;
   --surface-sunken:#e8ece6;--surface-nav:#fafbf8;
-  --sand-line:#e8d9b6;--danger-line:#f6cfbf;
+  --sand-line:#e8d9b6;--sand-wash:rgba(246,237,218,.72);--danger-line:#f6cfbf;
   --t-fast:.15s;--t-mid:.3s;--t-spin:1.4s;--t-pulse:1.6s;
 }

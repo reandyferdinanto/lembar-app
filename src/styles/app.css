@@ -377,16 +377,16 @@ nav button{position:relative}
 .tx::before,.cell-tx::before{content:"";position:absolute;inset:-4px}
 .tx:hover,.cell-tx:hover{background:var(--leaf-wash);outline:1px solid var(--leaf-line)}
 .tx:focus,.cell-tx:focus{background:var(--surface);outline:2px solid var(--focus);outline-offset:1px;box-shadow:var(--shadow-1)}
-/* Baris dengan keyakinan rendah: penanda tenang berupa garis putus-putus di
-   bawah teks, bukan kotak krem yang menutupi seluruh baris. Latar penuh hanya
-   muncul saat baris disentuh atau ketika mode "Hanya ragu" dinyalakan. */
-.tx.is-uncertain{border-bottom:1px dashed var(--sand-ink);background:transparent}
-.tx.is-uncertain:hover{background:var(--sand)}
+/* Baris dengan keyakinan rendah tidak lagi diwarnai di atas teks: penandanya
+   berupa batang kecil di margin kiri halaman (lihat .ragu-tick). Latar krem
+   hanya muncul saat baris disentuh atau mode "Hanya ragu" dinyalakan. */
+.tx.is-uncertain{background:transparent}
+.tx.is-uncertain:hover{background:var(--sand-wash)}
 .tx.is-uncertain:focus{background:var(--surface)}
 /* Wilayah ragu: satu kotak bergaris putus-putus untuk beberapa baris teks OCR. */
 .tx.is-region{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 1px;border:1px dashed var(--line-strong);background:var(--paper)}
 .tx.is-region::before{display:none}
-.tx.is-region.is-uncertain{border-bottom:1px dashed var(--sand-ink)}
+.tx.is-region.is-uncertain{background:var(--paper)}
 .tx.is-region:hover{border-color:var(--leaf-line);background:var(--leaf-wash)}
 .tx.is-region:focus{border-style:solid;border-color:var(--focus);background:var(--surface)}
 /* Menu PDF Editor: kotak teks memanjang ke kanan mengikuti panjang ketikan.
@@ -416,6 +416,13 @@ nav button{position:relative}
    teks. Hanya bagian yang tercetak yang menangkap klik, sehingga teks di
    bawah kotak kosong tetap bisa disunting. */
 .shape-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+/* Penanda baris ragu: batang kecil di margin kiri, sejajar dengan barisnya.
+   Diletakkan di lapisan sendiri supaya tidak menimpa huruf dan tidak menangkap
+   sentuhan. */
+.ragu-layer{position:absolute;inset:0;pointer-events:none}
+.ragu-tick{position:absolute;left:calc(var(--x) * var(--z));top:calc(var(--y) * var(--z));width:3px;height:calc(var(--h) * var(--z));border-radius:2px;background:var(--sand-ink)}
+/* Saat membandingkan versi asli, penanda ikut disembunyikan bersama lapisan teks. */
+.page-stage[data-compare=true] .ragu-layer{display:none}
 .shape-hit{pointer-events:visiblePainted;cursor:move;touch-action:none}
 .shape-hit:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .shape-select{pointer-events:none}
@@ -471,13 +478,14 @@ nav button{position:relative}
 
 .page-stage[data-uncertain=true] .tx:not(.is-uncertain){display:none}
 /* Mode "Hanya ragu" memang untuk mencari baris bermasalah, jadi di sini
-   sorotan penuh justru membantu. */
-.page-stage[data-uncertain=true] .tx.is-uncertain{background:var(--sand);border-bottom:2px solid var(--sand-ink)}
+   sorotan penuh justru membantu. Latarnya tembus pandang karena teks pada PDF
+   asli berada di gambar halaman, bukan di lapisan teks. */
+.page-stage[data-uncertain=true] .tx.is-uncertain{background:var(--sand-wash);border-bottom:2px solid var(--sand-ink)}
 .page-stage[data-uncertain=true] .tx.is-region.is-uncertain{border-color:var(--sand-ink)}
 .cell-tx{display:flex;align-items:center;padding:0 2px}
 .cell-tx.is-head{font-weight:700}
 .ed-legend{display:flex;align-items:center;gap:8px;margin:var(--s3) 0 0;font-size:12px;color:var(--muted)}
-.lg-swatch{flex:none;width:18px;height:13px;border-radius:2px;background:transparent;border-bottom:1px dashed var(--sand-ink)}
+.lg-swatch{flex:none;width:4px;height:14px;border-radius:2px;background:var(--sand-ink)}
 /* Tombol bandingkan versi asli vs hasil edit; hanya tampil di kanvas ponsel. */
 .ed-swipe{display:none;position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:9;align-items:center;gap:7px;min-height:34px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--muted);font-size:12px;font-weight:600;box-shadow:var(--shadow-1);white-space:nowrap}
 .ed-swipe span[data-on=true]{background:var(--leaf-soft);color:var(--ink);border-radius:var(--r-pill)}

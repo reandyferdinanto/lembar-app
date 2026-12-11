@@ -986,6 +986,9 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     pdf && currentPage.items.some((i) => i.edited) && saved.current.get(currentPage.page) === pageSignature(currentPage);
 
   const boxes = [];
+  // Penanda di tepi kiri halaman untuk baris ragu. Dipisah dari kotak teks
+  // supaya garisnya tidak menimpa huruf dan tidak menambah tinggi baris.
+  const ragu = [];
   currentPage.items.forEach((item, index) => {
     // Teks yang dikosongkan lewat tombol Hapus tidak digambar lagi, sama seperti
     // hasil ekspor PDF yang juga melewati baris kosong.
@@ -1018,6 +1021,18 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       ]
         .filter(Boolean)
         .join(', ') + (pdf ? ', bisa digeser' : '');
+
+    if (isUncertain) {
+      // Tanda kecil di margin kiri, sejajar dengan baris. Batangnya 3px dan
+      // tidak lebih tinggi dari baris supaya tetap tenang di halaman padat.
+      const tickH = Math.max(6, Math.min(h, 22));
+      ragu.push({
+        key: 'r' + index,
+        x: Math.max(2, Math.min(source.x - 9, currentPage.width - 10)),
+        y: source.y + Math.max(0, (h - tickH) / 2),
+        h: tickH,
+      });
+    }
 
     boxes.push({
       y: item.y,
@@ -1656,6 +1671,17 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
               </svg>
             ) : null}
           </div>
+          {ragu.length ? (
+            <div className="ragu-layer" aria-hidden="true">
+              {ragu.map((t) => (
+                <span
+                  key={t.key}
+                  className="ragu-tick"
+                  style={{ '--x': round1(t.x) + 'px', '--y': round1(t.y) + 'px', '--h': round1(t.h) + 'px' }}
+                />
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -1678,10 +1704,11 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       </button>
 
       <p className="ed-legend">
-        <span className="lg-swatch" aria-hidden="true" />
+        {uncertain ? <span className="lg-swatch" aria-hidden="true" /> : null}
         {pdf
-          ? 'Klik baris untuk mengetik, tarik untuk memindahkannya. Kotak memanjang ke kanan mengikuti panjang teks.'
-          : 'Teks bergaris putus-putus perlu diperiksa. Klik baris atau sel untuk membetulkan, atau nyalakan “Hanya ragu” untuk menyorot semuanya.'}
+          ? 'Klik baris untuk mengetik, tarik untuk memindahkannya. Kotak memanjang ke kanan mengikuti panjang teks.' +
+            (uncertain ? ' Tanda di tepi kiri menandai teks yang perlu diperiksa.' : '')
+          : 'Tanda kecil di tepi kiri menandai teks yang perlu diperiksa. Klik baris atau sel untuk membetulkan, atau nyalakan “Hanya ragu” untuk menyorot semuanya.'}
       </p>
 
       <div className="page-thumbs" role="group" aria-label="Pilih halaman">
