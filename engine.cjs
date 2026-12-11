@@ -545,7 +545,7 @@ function groupWeakItems(items, tables, page) {
   return result.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
-async function readDocument(bytes, type, pages, menu, useVision, dataDir, pageDir) {
+async function readDocument(bytes, type, pages, menu, useVision, dataDir, pageDir, onPage) {
   let worker, pdfJs, imageSize, faces;
   const results = [];
   const errors = [];
@@ -560,6 +560,8 @@ async function readDocument(bytes, type, pages, menu, useVision, dataDir, pageDi
       entry.hasBackground = await writeBackground(pageDir, page.pageNumber, background);
     }
     results.push(entry);
+    // Laporan kemajuan: jumlah halaman yang sudah selesai (berhasil atau gagal).
+    try { onPage?.(results.length); } catch {}
   };
   try {
     for (const page of pages) {

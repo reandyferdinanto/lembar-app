@@ -9,6 +9,7 @@ export const GET = route(async (request) => {
   return json(
     core.all(
       `SELECT id, menu, name, status, pages, created, coalesce(kind,'extract') AS kind,
+              coalesce(progress, 0) AS progress,
               CASE WHEN json_valid(result) THEN json_extract(result,'$.assessment.summary') END AS summary,
               CASE WHEN json_valid(result) THEN json_extract(result,'$.assessment.needsReview') END AS needsReview,
               CASE WHEN json_valid(result) THEN coalesce(json_extract(result,'$.auto'),0) ELSE 0 END AS "auto"
@@ -47,7 +48,7 @@ export const POST = route(async (request) => {
 
   const id = crypto.randomUUID();
   core.run(
-    "INSERT INTO docs(id,user,menu,name,mime,original,status,pages,vision,created,kind) VALUES(?,?,?,?,?,?,'queued',?,?,?,?)",
+    "INSERT INTO docs(id,user,menu,name,mime,original,status,pages,vision,created,kind,progress) VALUES(?,?,?,?,?,?,'queued',?,?,?,?,0)",
     id,
     user.id,
     menu,

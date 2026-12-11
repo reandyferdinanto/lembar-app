@@ -80,6 +80,9 @@ function addColumn(table, column, definition, backfill) {
 }
 
 addColumn('docs', 'kind', 'TEXT', "UPDATE docs SET kind='extract' WHERE kind IS NULL");
+// Halaman yang sudah selesai dibaca pada proses yang sedang berjalan. Dipakai
+// layar tunggu untuk menampilkan kemajuan sungguhan, bukan animasi karangan.
+addColumn('docs', 'progress', 'INTEGER');
 
 const run = (sql, ...args) => db.prepare(sql).run(...args);
 const get = (sql, ...args) => db.prepare(sql).get(...args);
@@ -220,7 +223,7 @@ async function drain() {
   working = true;
   try {
     for (let doc; (doc = get("SELECT * FROM docs WHERE status = 'queued' ORDER BY created LIMIT 1"));) {
-      run("UPDATE docs SET status = 'processing' WHERE id = ?", doc.id);
+      run("UPDATE docs SET status = 'processing', progress = 0 WHERE id = ?", doc.id);
       const dir = pageDir(doc.id);
       try {
         const bytes = Buffer.from(doc.original);
@@ -237,6 +240,8 @@ async function drain() {
           useVision,
           dataDir,
           dir,
+          // Kemajuan nyata untuk layar tunggu: satu angka per halaman selesai.
+          (done) => run('UPDATE docs SET progress = ? WHERE id = ?', done, doc.id),
         );
         const menu = doc.menu === 'auto' ? engine.detectMenu(result) : doc.menu;
         const assessment = engine.assess(menu, result);

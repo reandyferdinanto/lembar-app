@@ -259,17 +259,7 @@ export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, ref
               Dokumen asli <Icon name="box-arrow-up-right" />
             </a>
           </div>
-          {pdf ? (
-            <ScanAnim title="Sedang memindai halaman" note="Halaman dibaca satu per satu. Editor terbuka otomatis setelah pemindaian selesai, biasanya dalam beberapa detik." />
-          ) : (
-            <div className="reading" role="status" aria-live="polite">
-              <Icon name="arrow-repeat" />
-              <div>
-                <b>Sedang membaca dokumen</b>
-                <p>Halaman diproses satu per satu. Hasil muncul otomatis, biasanya dalam beberapa detik.</p>
-              </div>
-            </div>
-          )}
+          <ScanProgress kind={pdf ? 'pdf' : 'extract'} status={doc.status} total={doc.pages} done={doc.progress} />
           {dangerZone}
         </section>
       </>
@@ -470,21 +460,103 @@ function hint(pdf, canvas, canCanvas, anyItems) {
   );
 }
 
-function ScanAnim({ title, note }) {
+/**
+ * Layar tunggu pemindaian. Menampilkan kemajuan yang benar-benar dilaporkan
+ * server (`progress` = halaman selesai) dan waktu berjalan, bukan animasi
+ * pemindai yang bergerak tanpa hubungan dengan pekerjaan sesungguhnya.
+ */
+function ScanProgress({ kind, status, total, done }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const pages = Number(total) > 0 ? Number(total) : 0;
+  const finished = pages ? Math.min(Math.max(Number(done) || 0, 0), pages) : 0;
+  const queued = status === 'queued';
+  const reading = Math.min(finished + 1, pages || 1);
+  const label = queued
+    ? 'Menunggu antrean'
+    : pages
+      ? `Membaca halaman ${reading} dari ${pages}`
+      : 'Membaca halaman';
+  const percent = pages ? Math.round((finished / pages) * 100) : 0;
+  // Satu penanda per halaman selama jumlahnya masih terbaca; di atas itu bar
+  // biasa lebih jujur daripada 30 garis seukuran rambut.
+  const ticks = pages > 0 && pages <= 20 ? pages : 0;
+  const clock = seconds < 60 ? `${seconds} detik` : `${Math.floor(seconds / 60)} mnt ${String(seconds % 60).padStart(2, '0')} dtk`;
+  const steps = [
+    { key: 'queue', text: 'Masuk antrean', state: queued ? 'now' : 'done' },
+    {
+      key: 'read',
+      text: pages > 1 ? `Baca ${pages} halaman` : 'Baca halaman',
+      state: queued ? 'next' : finished >= pages && pages > 0 ? 'done' : 'now',
+    },
+    {
+      key: 'finish',
+      text: kind === 'pdf' ? 'Susun halaman & buka editor' : 'Susun hasil & buka dokumen',
+      state: pages > 0 && finished >= pages ? 'now' : 'next',
+    },
+  ];
+
   return (
-    <div className="scanning">
-      <div className="scan-frame" aria-hidden="true">
-        <span className="scan-sheet">
-          <span className="scan-beam" />
+    <div className="scan-wait">
+      <div className="scan-wait-head">
+        <p className="scan-wait-count">
+          <span className="scan-wait-done">{pages ? finished : '—'}</span>
+          <span className="scan-wait-total">{pages ? `dari ${pages} halaman` : 'dari halaman'}</span>
+        </p>
+        <p className="scan-wait-clock" data-visible={seconds >= 3 ? 'true' : 'false'} aria-hidden="true">
+          {clock}
+        </p>
+      </div>
+
+      <div
+        className="scan-wait-meter"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={pages || 100}
+        aria-valuenow={pages ? finished : undefined}
+        aria-valuetext={pages ? `${finished} dari ${pages} halaman` : label}
+      >
+        {ticks ? (
+          <span className="scan-wait-ticks" aria-hidden="true">
+            {Array.from({ length: ticks }, (_, i) => (
+              <i key={i} data-state={i < finished ? 'done' : i === finished && !queued ? 'now' : 'next'} />
+            ))}
+          </span>
+        ) : (
+          <span className="scan-wait-track" aria-hidden="true">
+            <i data-known={pages ? 'true' : 'false'} style={pages ? { width: Math.max(4, percent) + '%' } : undefined} />
+          </span>
+        )}
+      </div>
+
+      <p className="scan-wait-status" role="status" aria-live="polite">
+        {label}
+      </p>
+
+      <ol className="scan-wait-steps">
+        {steps.map((step) => (
+          <li key={step.key} data-state={step.state}>
+            <span className="scan-wait-mark" aria-hidden="true">
+              <Icon name={step.state === 'done' ? 'check2' : step.state === 'now' ? 'hourglass-split' : 'circle'} />
+            </span>
+            {step.text}
+          </li>
+        ))}
+      </ol>
+
+      <p className="scan-wait-hint">
+        <Icon name="info-circle" />
+        <span>
+          Boleh ditinggal; {kind === 'pdf' ? 'editor terbuka' : 'hasil muncul'} sendiri begitu selesai. Halaman diurai satu per
+          satu, jadi dokumen bertabel padat butuh waktu lebih lama.
         </span>
-      </div>
-      <div className="scan-progress" aria-hidden="true">
-        <span />
-      </div>
-      <div className="scan-copy" role="status" aria-live="polite">
-        <b>{title}</b>
-        <p>{note}</p>
-      </div>
+      </p>
     </div>
   );
 }

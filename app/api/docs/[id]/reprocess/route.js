@@ -12,7 +12,7 @@ export const POST = route(async (request, { params }) => {
 
   await fs.promises.rm(core.pageDir(doc.id), { recursive: true, force: true }).catch(() => {});
   core.run(
-    'UPDATE docs SET status = ?, result = NULL, rev = rev + 1 WHERE id = ? AND user = ?',
+    'UPDATE docs SET status = ?, progress = 0, result = NULL, rev = rev + 1 WHERE id = ? AND user = ?',
     'queued',
     doc.id,
     user.id,

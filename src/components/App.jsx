@@ -89,7 +89,9 @@ export default function App() {
         const current = docRef.current;
         if (current && isBusy(current.status)) {
           const fresh = await api('docs/' + current.id);
-          if (docRef.current && docRef.current.id === current.id && fresh.status !== current.status) {
+          // `progress` ikut diperbarui supaya layar tunggu menampilkan halaman
+          // yang sedang dibaca, bukan animasi tanpa arti.
+          if (docRef.current && docRef.current.id === current.id && (fresh.status !== current.status || fresh.progress !== current.progress)) {
             setDoc(fresh);
             apiRef.current = null;
             await refresh();

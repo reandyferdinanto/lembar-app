@@ -253,10 +253,6 @@ nav button{position:relative}
 .warn-block i{margin-top:2px}
 .error-block{display:grid;gap:var(--s2);background:var(--danger);color:var(--danger-ink);border:1px solid var(--danger-line);border-radius:var(--r-md);padding:16px}
 .error-block h3{color:var(--danger-ink)}
-.reading{display:flex;gap:var(--s3);align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);padding:16px;margin-bottom:var(--s4)}
-.reading i{font-size:18px;color:var(--info-ink);animation:spin var(--t-spin) linear infinite;margin-top:2px}
-.reading b{display:block;font-size:14px;margin-bottom:2px}
-.reading p{color:var(--muted);font-size:13px}
 
 /* summary */
 .summary{background:var(--surface-soft);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s4);margin-bottom:var(--s4)}
@@ -448,26 +444,38 @@ nav button{position:relative}
 .page-thumb:hover{background:var(--leaf-wash);border-color:var(--leaf-line)}
 .page-thumb[aria-current=true]{background:var(--leaf-wash);border-color:var(--focus);box-shadow:0 0 0 2px var(--leaf-soft)}
 .page-thumb[aria-current=true] span{color:var(--ink)}
-/* Animasi pindai: lembar halaman dengan garis laser naik-turun dan bar bergaris. */
-.scanning{display:grid;gap:var(--s3);margin:var(--s4) 0 0}
-/* Bingkai tidak melebar mengikuti kartu: ukurannya pas dengan satu lembar
-   berproporsi halaman (A4 tegak) di tengah, jadi animasinya terbaca seperti
-   memindai selembar kertas, bukan pita lebar. */
-.scan-frame{position:relative;justify-self:center;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-sunken)}
-.scan-sheet{position:relative;display:block;overflow:hidden;height:clamp(180px,32vh,280px);aspect-ratio:210/297;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);box-shadow:var(--shadow-1)}
-.scan-sheet::before{content:"";position:absolute;inset:12% 12% auto;height:5px;border-radius:2px;background:var(--surface-tint)}
-.scan-sheet::after{content:"";position:absolute;inset:28% 12% 10%;border-radius:2px;background:repeating-linear-gradient(to bottom,var(--surface-tint) 0 4px,transparent 4px 11px)}
-.scan-beam{position:absolute;z-index:1;left:0;right:0;top:0;height:18%;border-bottom:2px solid var(--leaf-ink);background:linear-gradient(to bottom,transparent,var(--leaf-wash) 55%,var(--leaf-edge));animation:scan-sweep 2.4s ease-in-out infinite alternate}
-.scan-progress{height:8px;border-radius:var(--r-pill);background:var(--surface-tint);overflow:hidden}
-.scan-progress span{display:block;height:100%;width:42%;border-radius:var(--r-pill);background:repeating-linear-gradient(45deg,var(--leaf-ink) 0 9px,var(--leaf) 9px 18px);animation:scan-track 1.6s ease-in-out infinite}
-.scan-copy b{display:block;font-size:14px;margin-bottom:2px}
-.scan-copy p{color:var(--muted);font-size:13px;line-height:1.6;max-width:60ch}
-/* Laser selalu terlihat di dalam lembar: tidak pernah keluar dari bingkai,
-   supaya animasinya tidak "kosong" di awal dan akhir siklus. */
-@keyframes scan-sweep{from{top:2%}to{top:78%}}
-/* Potongan garis berjalan dari kiri ke kanan dan selalu terlihat: di ujung
-   siklus sebagian sudah masuk/keluar tepi, jadi bar tidak pernah tampak kosong. */
-@keyframes scan-track{0%{transform:translateX(-60%)}100%{transform:translateX(200%)}}
+/* Layar tunggu pemindaian. Angka besar = halaman selesai menurut laporan
+   server, garis per halaman = sisa pekerjaan yang benar-benar ada. Tidak ada
+   animasi pemindai: yang bergerak hanya penanda halaman yang sedang dibaca. */
+.scan-wait{display:grid;gap:var(--s3);margin:var(--s4) 0 0;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-soft)}
+.scan-wait-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s3)}
+.scan-wait-clock{margin:0 0 2px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:0;transition:opacity var(--t-mid) ease}
+.scan-wait-clock[data-visible=true]{opacity:1}
+.scan-wait-count{display:flex;align-items:baseline;gap:8px;margin:0}
+.scan-wait-done{color:var(--ink);font-size:clamp(28px,5vw,36px);font-weight:640;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.scan-wait-total{color:var(--muted);font-size:13px}
+.scan-wait-meter{display:grid;align-items:center;min-height:8px}
+/* Satu petak per halaman: profil dokumen terlihat sebelum selesai. */
+.scan-wait-ticks{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+.scan-wait-ticks i{display:block;height:8px;border-radius:2px;background:var(--surface-tint);transition:background var(--t-mid) ease}
+.scan-wait-ticks i[data-state=done]{background:var(--leaf-ink)}
+.scan-wait-ticks i[data-state=now]{background:var(--leaf-ink);box-shadow:0 0 0 2px var(--leaf-soft);animation:scan-wait-pulse var(--t-pulse) ease-in-out infinite alternate}
+.scan-wait-track{display:block;height:8px;border-radius:var(--r-pill);background:var(--surface-tint);overflow:hidden}
+.scan-wait-track i{display:block;height:100%;border-radius:inherit;background:var(--leaf-ink);transition:width var(--t-mid) ease}
+.scan-wait-track i[data-known=false]{width:34%;animation:scan-wait-slide 1.4s ease-in-out infinite}
+.scan-wait-status{margin:0;color:var(--ink);font-size:13px;font-variant-numeric:tabular-nums}
+/* Tiga tahap sebagai chip: menjelaskan kenapa menunggu, bukan sekadar berputar. */
+.scan-wait-steps{display:flex;flex-wrap:wrap;gap:var(--s2);margin:0;padding:0;list-style:none}
+.scan-wait-steps li{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 8px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--muted);font-size:12px;line-height:1.3}
+.scan-wait-steps li[data-state=done]{border-color:var(--leaf-line);background:var(--leaf-wash);color:var(--ink)}
+.scan-wait-steps li[data-state=now]{border-color:var(--focus);background:var(--surface);color:var(--ink);box-shadow:0 0 0 2px var(--leaf-soft)}
+.scan-wait-mark{display:grid;place-items:center;font-size:12px;color:var(--muted)}
+.scan-wait-steps li[data-state=done] .scan-wait-mark{color:var(--leaf-ink)}
+.scan-wait-steps li[data-state=now] .scan-wait-mark{color:var(--info-ink)}
+.scan-wait-hint{display:flex;gap:8px;margin:0;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--muted);font-size:12.5px;line-height:1.55}
+.scan-wait-hint i{flex:none;margin-top:2px;color:var(--info-ink)}
+@keyframes scan-wait-pulse{from{opacity:.55}to{opacity:1}}
+@keyframes scan-wait-slide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
 /* Daftar baris untuk layar sempit (menu PDF Editor). Setiap baris menjadi satu
    kotak teks; tinggi kotak mengikuti panjang isinya. */
 .list-editor{display:grid;gap:var(--s3);margin-top:var(--s3)}
@@ -696,8 +704,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media (prefers-reduced-motion:reduce){
   :root{--t-fast:1ms;--t-mid:1ms;--t-spin:0s;--t-pulse:0s}
   *,*::before,*::after{scroll-behavior:auto}
-  .lb-pill.is-processing i,.reading i,.boot .panel,.btn.is-loading i,.btn.is-loading::after{animation:none}
-  .scan-beam{animation:none;top:40%}
-  .scan-progress span{animation:none;width:100%}
+  .lb-pill.is-processing i,.boot .panel,.btn.is-loading i,.btn.is-loading::after{animation:none}
+  .scan-wait-ticks i[data-state=now]{animation:none;opacity:1}
+  .scan-wait-track i[data-known=false]{animation:none;width:100%;opacity:.5}
   .pshot.is-skeleton{animation:none;opacity:.7}
 }
