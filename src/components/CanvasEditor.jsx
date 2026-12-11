@@ -1681,7 +1681,7 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
         <span className="lg-swatch" aria-hidden="true" />
         {pdf
           ? 'Klik baris untuk mengetik, tarik untuk memindahkannya. Kotak memanjang ke kanan mengikuti panjang teks.'
-          : 'Teks bergaris kuning perlu diperiksa. Klik baris atau sel untuk membetulkan.'}
+          : 'Teks bergaris putus-putus perlu diperiksa. Klik baris atau sel untuk membetulkan, atau nyalakan “Hanya ragu” untuk menyorot semuanya.'}
       </p>
 
       <div className="page-thumbs" role="group" aria-label="Pilih halaman">

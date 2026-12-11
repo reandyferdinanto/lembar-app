@@ -377,12 +377,16 @@ nav button{position:relative}
 .tx::before,.cell-tx::before{content:"";position:absolute;inset:-4px}
 .tx:hover,.cell-tx:hover{background:var(--leaf-wash);outline:1px solid var(--leaf-line)}
 .tx:focus,.cell-tx:focus{background:var(--surface);outline:2px solid var(--focus);outline-offset:1px;box-shadow:var(--shadow-1)}
-.tx.is-uncertain{border-bottom:2px solid var(--sand-ink);background:var(--sand)}
+/* Baris dengan keyakinan rendah: penanda tenang berupa garis putus-putus di
+   bawah teks, bukan kotak krem yang menutupi seluruh baris. Latar penuh hanya
+   muncul saat baris disentuh atau ketika mode "Hanya ragu" dinyalakan. */
+.tx.is-uncertain{border-bottom:1px dashed var(--sand-ink);background:transparent}
+.tx.is-uncertain:hover{background:var(--sand)}
 .tx.is-uncertain:focus{background:var(--surface)}
 /* Wilayah ragu: satu kotak bergaris putus-putus untuk beberapa baris teks OCR. */
 .tx.is-region{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 1px;border:1px dashed var(--line-strong);background:var(--paper)}
 .tx.is-region::before{display:none}
-.tx.is-region.is-uncertain{background:var(--paper);border-color:var(--sand-ink)}
+.tx.is-region.is-uncertain{border-bottom:1px dashed var(--sand-ink)}
 .tx.is-region:hover{border-color:var(--leaf-line);background:var(--leaf-wash)}
 .tx.is-region:focus{border-style:solid;border-color:var(--focus);background:var(--surface)}
 /* Menu PDF Editor: kotak teks memanjang ke kanan mengikuti panjang ketikan.
@@ -390,7 +394,6 @@ nav button{position:relative}
    dan tidak perlu dikecilkan. */
 .tx.is-grow{width:auto;min-width:calc(var(--w) * var(--z));max-width:calc((var(--pw) - var(--x)) * var(--z));white-space:pre;overflow:visible;z-index:2}
 .tx.is-grow:focus{z-index:3}
-.tx.is-grow[data-tight]{outline:2px dashed var(--danger-ink);outline-offset:1px}
 /* Kotak teks yang bisa digeser. Klik tetap untuk mengetik; tarikan lebih dari
    beberapa piksel memindahkan kotak beserta isinya. */
 .tx[data-drag="1"]{cursor:grab}
@@ -467,10 +470,14 @@ nav button{position:relative}
 .attention .btn{min-height:36px}
 
 .page-stage[data-uncertain=true] .tx:not(.is-uncertain){display:none}
+/* Mode "Hanya ragu" memang untuk mencari baris bermasalah, jadi di sini
+   sorotan penuh justru membantu. */
+.page-stage[data-uncertain=true] .tx.is-uncertain{background:var(--sand);border-bottom:2px solid var(--sand-ink)}
+.page-stage[data-uncertain=true] .tx.is-region.is-uncertain{border-color:var(--sand-ink)}
 .cell-tx{display:flex;align-items:center;padding:0 2px}
 .cell-tx.is-head{font-weight:700}
 .ed-legend{display:flex;align-items:center;gap:8px;margin:var(--s3) 0 0;font-size:12px;color:var(--muted)}
-.lg-swatch{flex:none;width:16px;height:12px;border-radius:2px;background:var(--sand);border-bottom:2px solid var(--sand-ink)}
+.lg-swatch{flex:none;width:18px;height:13px;border-radius:2px;background:transparent;border-bottom:1px dashed var(--sand-ink)}
 /* Tombol bandingkan versi asli vs hasil edit; hanya tampil di kanvas ponsel. */
 .ed-swipe{display:none;position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:9;align-items:center;gap:7px;min-height:34px;padding:6px 12px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--surface);color:var(--muted);font-size:12px;font-weight:600;box-shadow:var(--shadow-1);white-space:nowrap}
 .ed-swipe span[data-on=true]{background:var(--leaf-soft);color:var(--ink);border-radius:var(--r-pill)}
