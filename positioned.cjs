@@ -789,7 +789,8 @@ function storedPages(doc, dataDir) {
     const backgroundFile = path.join(dir, page.page + '-bg.png');
     return {
       number: page.page, width: page.width, height: page.height,
-      method: page.method || '', items: page.items, tables: page.tables || [], backgroundFile,
+      method: page.method || '', items: page.items, tables: page.tables || [],
+      shapes: Array.isArray(page.shapes) ? page.shapes : [], backgroundFile,
       ready: fs.existsSync(backgroundFile),
     };
   });

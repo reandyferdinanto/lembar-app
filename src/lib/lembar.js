@@ -36,18 +36,21 @@ export const TYPE_KEYS = Object.keys(TYPES);
 
 export const VIEWS = {
   editor: {
-    label: 'PDF Editor',
+    label: 'Edit PDF',
     icon: 'file-earmark-pdf',
-    desc: 'Perbaiki teks di atas halaman asli, lalu simpan kembali sebagai PDF dengan posisi, ukuran, dan grafik yang sama.',
+    group: 'Kerja',
+    desc: 'Perbaiki teks di atas halaman asli, tambahkan teks atau garis, lalu simpan kembali sebagai PDF.',
   },
   extract: {
-    label: 'Text Extractor',
+    label: 'Ambil Teks',
     icon: 'file-earmark-text',
+    group: 'Kerja',
     desc: 'Ambil teks dan tabel dari dokumen, lalu unduh sebagai Word, Excel, CSV, atau TXT.',
   },
   billing: {
     label: 'Langganan',
     icon: 'credit-card',
+    group: 'Akun',
     desc: 'Pantau pemakaian halaman dan kelola paket akun.',
   },
 };
@@ -138,11 +141,26 @@ export const pageOf = (doc, n) =>
     : null;
 
 export function pageSignature(p) {
-  // Posisi ikut ditandatangani: menggeser kotak tanpa mengubah teks tetap harus
-  // dianggap perubahan dan ikut tersimpan.
+  // Posisi dan gaya ikut ditandatangani: menggeser kotak, mengubah font, atau
+  // menambah bentuk tanpa mengubah teks tetap harus dianggap perubahan.
   return JSON.stringify([
-    p.items.map((i) => [i.text, i.x, i.y, i.right, i.bottom, i.size, !!i.bold, !!i.edited]),
+    p.items.map((i) => [
+      i.text,
+      i.x,
+      i.y,
+      i.right,
+      i.bottom,
+      i.size,
+      !!i.bold,
+      !!i.italic,
+      i.weight || '',
+      i.font || '',
+      i.fontName || '',
+      i.color || '',
+      !!i.edited,
+    ]),
     (p.tables || []).map((t) => [t.block.headers, ...t.block.rows]),
+    (p.shapes || []).map((s) => [s.type, s.x, s.y, s.right, s.bottom, s.color, s.thickness, s.fill || '', s.fillColor || '']),
   ]);
 }
 
@@ -151,6 +169,7 @@ export function pagePayload(p) {
     page: p.page,
     items: p.items,
     ...(Array.isArray(p.tables) ? { tables: p.tables.map((t) => ({ block: t.block })) } : {}),
+    ...(Array.isArray(p.shapes) ? { shapes: p.shapes } : {}),
   };
 }
 
@@ -184,6 +203,11 @@ export function snapPage(p) {
       before: i.before,
       size: i.size,
       bold: i.bold,
+      italic: i.italic,
+      weight: i.weight,
+      font: i.font,
+      fontName: i.fontName,
+      color: i.color,
       styleEdited: i.styleEdited,
       x: i.x,
       y: i.y,
@@ -192,6 +216,7 @@ export function snapPage(p) {
       ...(i.moved ? { moved: { ...i.moved } } : {}),
     })),
     tables: (p.tables || []).map((t) => [t.block.headers.slice(), ...t.block.rows.map((r) => r.slice())]),
+    shapes: (p.shapes || []).map((s) => ({ ...s })),
   };
 }
 
@@ -206,6 +231,11 @@ export function applySnap(p, snap) {
       before: s.before,
       size: s.size,
       bold: s.bold,
+      italic: s.italic,
+      weight: s.weight,
+      font: s.font,
+      fontName: s.fontName,
+      color: s.color,
       styleEdited: s.styleEdited,
     });
     // Posisi ikut dipulihkan supaya "Urungkan" juga membatalkan kotak yang digeser.
@@ -227,6 +257,8 @@ export function applySnap(p, snap) {
       table.block = { headers: matrix[0].slice(), rows: matrix.slice(1).map((r) => r.slice()) };
     });
   }
+  // Bentuk tidak terikat indeks teks, jadi dipulihkan sebagai daftar utuh.
+  if (Array.isArray(snap.shapes)) p.shapes = snap.shapes.map((s) => ({ ...s }));
 }
 
 export const matchesFilter = (f, d) =>

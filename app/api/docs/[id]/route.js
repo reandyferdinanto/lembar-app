@@ -110,29 +110,39 @@ export const PUT = route(async (request, { params }) => {
     throw core.fail('Struktur tabel tidak valid.');
   }
 
+  const SHAPE_TYPES = new Set(['line', 'arrow', 'rect', 'ellipse']);
+  const hexOk = (v) => typeof v === 'string' && /^[0-9a-fA-F]{6}$/.test(v);
+  const shapeOk = (shape) =>
+    shape &&
+    SHAPE_TYPES.has(shape.type) &&
+    [shape.x, shape.y, shape.right, shape.bottom].every(Number.isFinite) &&
+    (shape.color === undefined || hexOk(shape.color)) &&
+    (shape.fillColor === undefined || hexOk(shape.fillColor));
+
   pages.forEach((input) => {
     const page = byPage.get(input.page);
+    const maxX = Number.isFinite(page.width) && page.width > 0 ? page.width : 1e6;
+    const maxY = Number.isFinite(page.height) && page.height > 0 ? page.height : 1e6;
     if (Array.isArray(input.items)) {
       // Editor mengirim posisi + teks; blok teks diturunkan ulang di server supaya
       // hasil ekspor editable selalu mengikuti apa yang terlihat di kanvas.
       // Hanya field yang dikenal yang disimpan, dan koordinat dibatasi ke ukuran
       // halaman agar satu kiriman nakal tidak merusak ekspor "pertahankan posisi".
-      const maxX = Number.isFinite(page.width) && page.width > 0 ? page.width : 1e6;
-      const maxY = Number.isFinite(page.height) && page.height > 0 ? page.height : 1e6;
       const previous = Array.isArray(page.items) ? page.items : [];
       page.items = input.items.map((item, index) => {
         const old = previous[index];
         // Teks asli sebelum dikoreksi. Halaman hasil pindai tidak punya font, jadi
         // huruf untuk teks pengganti dipotong dari tinta yang masih ada di gambar.
         const originalText = old?.before ?? (item.edited === true && !old?.edited ? old?.text : undefined);
+        const weight = Number.isFinite(item.weight) ? Math.min(900, Math.max(100, Math.round(item.weight))) : old?.weight;
         return {
           text: item.text.slice(0, 2000),
           ...(originalText ? { before: originalText } : {}),
           ...(Number.isFinite(old?.baseline) ? { baseline: old.baseline } : {}),
           ...(old?.fontId ? { fontId: old.fontId } : {}),
           ...(old?.paper ? { paper: old.paper } : {}),
-          ...(Number.isFinite(old?.weight) ? { weight: old.weight } : {}),
-          ...(page.method !== 'Teks PDF' && item.styleEdited === true ? { styleEdited: true } : {}),
+          ...(Number.isFinite(weight) ? { weight } : {}),
+          ...(item.styleEdited === true ? { styleEdited: true } : {}),
           x: Math.min(maxX, Math.max(0, item.x)),
           y: Math.min(maxY, Math.max(0, item.y)),
           right: Math.min(maxX, Math.max(0, item.right)),
@@ -185,6 +195,27 @@ export const PUT = route(async (request, { params }) => {
           },
         };
       });
+    }
+    // Bentuk tambahan (garis, panah, kotak, elips). Daftar ini terpisah dari
+    // `items` supaya menambah/menghapus bentuk tidak menggeser indeks teks.
+    // Bentuk asing ditolak, bukan dibuang diam-diam, agar editor tahu kirimannya
+    // tidak tersimpan utuh.
+    if (input.shapes !== undefined) {
+      if (!Array.isArray(input.shapes) || input.shapes.length > 300 || !input.shapes.every(shapeOk)) {
+        throw core.fail('Struktur bentuk tidak valid.');
+      }
+      page.shapes = input.shapes
+        .map((shape) => ({
+          type: shape.type,
+          x: Math.min(maxX, Math.max(0, shape.x)),
+          y: Math.min(maxY, Math.max(0, shape.y)),
+          right: Math.min(maxX, Math.max(0, shape.right)),
+          bottom: Math.min(maxY, Math.max(0, shape.bottom)),
+          color: hexOk(shape.color) ? shape.color : '1c3027',
+          thickness: Number.isFinite(shape.thickness) ? Math.min(20, Math.max(0.5, shape.thickness)) : 2,
+          ...(shape.fill === true ? { fill: true } : {}),
+          ...(hexOk(shape.fillColor) ? { fillColor: shape.fillColor } : {}),
+        }));
     }
     if (Array.isArray(input.items) && Array.isArray(page.tables)) page.blocks = core.engine.blocksFromPage(page);
   });

@@ -157,6 +157,15 @@ const {PDFDocument}=require('pdf-lib');
   assert.equal((await req('docs/'+two.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:twoAfter.rev,pages:[{page:7,items:[]}]})})).status,400);
   assert.equal((await req('docs/'+two.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:twoAfter.rev,pages:[{page:1,items:twoAfter.result.pages[0].items},{page:1,items:twoAfter.result.pages[0].items}]})})).status,400);
   assert.equal((await req('docs/'+two.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:twoAfter.rev,pages:[{page:1,items:twoAfter.result.pages[0].items,tables:Array(3).fill({block:{headers:['a'],rows:[['b']]}})}]})})).status,400,'tabel harus sejumlah hasil baca');
+  // Bentuk hanya boleh dari daftar alat yang dikenal, dan warnanya harus 6 digit.
+  const badShapes=[
+    [{type:'circle',x:0,y:0,right:10,bottom:10}],
+    [{type:'line',x:0,y:0,right:10,bottom:10,color:'merah'}],
+  ];
+  for(const shapes of badShapes){
+    const r=await req('docs/'+two.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:twoAfter.rev,pages:[{page:1,items:twoAfter.result.pages[0].items,shapes}]})});
+    assert.equal(r.status,400,'bentuk asing harus ditolak');
+  }
   const sample=await PDFDocument.create();
   const wide=sample.addPage([2400,800]),face=await sample.embedFont('Times-BoldItalic');
   wide.drawText('TOTAL 100',{font:face,size:18,x:30,y:650});
@@ -194,6 +203,29 @@ const {PDFDocument}=require('pdf-lib');
       assert.match(name,text==='Ω'?/LiberationSans-BoldItalic/:/Times-BoldItalic/);
     }
   }finally{await parsed.destroy();}
+  // Bentuk tambahan (kotak & panah) harus benar-benar tercetak sebagai vektor
+  // di PDF, bukan hanya digambar di kanvas.
+  const shapeDoc=await (await req('docs/'+styled.id)).json();
+  const shapePage=shapeDoc.result.pages[0];
+  shapePage.shapes=[
+    {type:'rect',x:30,y:30,right:200,bottom:110,color:'1c3027',thickness:2,fill:true},
+    {type:'arrow',x:30,y:200,right:200,bottom:260,color:'8a3f2a',thickness:3},
+    {type:'ellipse',x:30,y:300,right:150,bottom:380,color:'1c3027',thickness:1.5},
+  ];
+  const saveShapes=await req('docs/'+styled.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:shapeDoc.rev,pages:[shapePage]})});
+  assert.equal(saveShapes.status,200,await saveShapes.text());
+  const afterShapes=await (await req('docs/'+styled.id)).json();
+  assert.equal((afterShapes.result.pages[0].shapes||[]).length,3,'bentuk harus tersimpan');
+  const shapeExport=await req('docs/'+styled.id+'/export/pdf?layout=positioned');
+  assert.equal(shapeExport.status,200,await shapeExport.clone().text().then(t=>t.slice(0,120)));
+  const shapePdf=await pdfjs.getDocument({data:new Uint8Array(await shapeExport.arrayBuffer()),
+    standardFontDataUrl:path.dirname(require.resolve('pdfjs-dist/standard_fonts/FoxitSerif.pfb'))+'/'}).promise;
+  try{
+    const spg=await shapePdf.getPage(1);
+    const ops=await spg.getOperatorList();
+    const paths=ops.fnArray.filter(fn=>fn===pdfjs.OPS.constructPath).length;
+    assert.ok(paths>=4,'kotak, panah, dan elips harus tercetak ('+paths+' jalur)');
+  }finally{await shapePdf.destroy();}
   // Jalur cepat: dokumen yang angkanya tidak konsisten masuk "Perlu perhatian"
   // dengan alasan yang bisa dibaca, tanpa memblokir unduhan dokumen lain.
   const mismatch=await PDFDocument.create();mismatch.addPage().drawText('SUBTOTAL 1000000 PPN 110000 TOTAL 1200000');

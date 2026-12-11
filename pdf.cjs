@@ -117,7 +117,7 @@ async function buildPdf(doc, deps, dataDir, pageNumber) {
   const source = positioning.storedPages(doc, dataDir) || positioning.pageSource(doc, deps, dataDir).pages;
   for await (const page of source) if (!pageNumber || page.number === pageNumber) pages.push(page);
   if (!pages.length) throw Error('Tidak ada halaman yang bisa disimpan.');
-  if (doc.mime==='application/pdf' && pages.every(p=>p.method==='Teks PDF' && !p.items.some(i=>i.edited))) {
+  if (doc.mime==='application/pdf' && pages.every(p=>p.method==='Teks PDF' && !p.items.some(i=>i.edited) && !(p.shapes||[]).length)) {
     return Buffer.from(doc.original);
   }
 
@@ -196,7 +196,7 @@ async function buildPdf(doc, deps, dataDir, pageNumber) {
       const sx = size.width / page.width, sy = size.height / page.height;
       const digital = page.method === 'Teks PDF';
 
-      if (digital && !rebuilt && !native.rebuild.has(page.number) && !page.items.some(i => native.remaining.has(i)||native.masks.has(i))) continue;
+      if (digital && !rebuilt && !native.rebuild.has(page.number) && !page.items.some(i => native.remaining.has(i)||native.masks.has(i)) && !(page.shapes||[]).length) continue;
       const flatten = digital && (rebuilt || native.rebuild.has(page.number));
       if (flatten) target.node.delete(PDFName.of('Contents'));
       target.pushOperators(pushGraphicsState(), concatTransformationMatrix(...size.matrix));
@@ -231,15 +231,20 @@ async function buildPdf(doc, deps, dataDir, pageNumber) {
           atlas: raw && !digital ? glyphs.buildAtlas(raw, page) : null,
         });
         if (untouched.size) await drawItems(target, page, { size, sx, sy, fontFor, scanned: false, raw: null, only: untouched, invisible: true });
+        drawShapes(target, page, { size, sx, sy });
         target.pushOperators(popGraphicsState());
         continue;
       }
 
       // Pilihan B: hanya baris yang diubah pengguna yang ditutup dan ditulis ulang;
-      // teks asli yang tidak disentuh tetap vektor asli.
-      const raw = await originalRaw(page, size);
+      // teks asli yang tidak disentuh tetap vektor asli. Bila halaman hanya diberi
+      // bentuk tambahan, gambar asli tidak perlu dirender ulang.
       const only = new Set(page.items.filter(i=>native.remaining.has(i)||native.masks.has(i)));
-      await drawItems(target, page, { sharp, size, sx, sy, fontFor, scanned: true, raw, only, masks:native.masks });
+      if (only.size) {
+        const raw = await originalRaw(page, size);
+        await drawItems(target, page, { sharp, size, sx, sy, fontFor, scanned: true, raw, only, masks:native.masks });
+      }
+      drawShapes(target, page, { size, sx, sy });
       target.pushOperators(popGraphicsState());
     }
   } finally {
@@ -385,6 +390,54 @@ function inkBox(raw, page, item) {
   };
 }
 
+// Bentuk yang ditambahkan pengguna (garis, panah, kotak, elips) digambar di
+// atas teks. Koordinat model memakai piksel halaman (asal kiri-atas), sedangkan
+// pdf-lib memakai titik (asal kiri-bawah), jadi sumbu Y dibalik di sini.
+function drawShapes(target, page, { size, sx, sy }) {
+  for (const shape of page.shapes || []) {
+    if (!shape || !['line', 'arrow', 'rect', 'ellipse'].includes(shape.type)) continue;
+    const color = hexToRgb(shape.color || '1c3027');
+    const thickness = Math.max(0.5, Number(shape.thickness) || 2);
+    const x1 = Math.min(shape.x, shape.right) * sx;
+    const x2 = Math.max(shape.x, shape.right) * sx;
+    const y1 = size.height - Math.max(shape.y, shape.bottom) * sy;
+    const y2 = size.height - Math.min(shape.y, shape.bottom) * sy;
+    const width = Math.max(0.5, x2 - x1);
+    const height = Math.max(0.5, y2 - y1);
+    const fill = shape.fill === true ? hexToRgb(shape.fillColor || shape.color || 'ffffff') : null;
+
+    if (shape.type === 'line' || shape.type === 'arrow') {
+      const start = { x: shape.x * sx, y: size.height - shape.y * sy };
+      const end = { x: shape.right * sx, y: size.height - shape.bottom * sy };
+      target.drawLine({ start, end, thickness, color });
+      if (shape.type === 'arrow') {
+        const angle = Math.atan2(end.y - start.y, end.x - start.x);
+        const head = Math.max(6, thickness * 3.2);
+        for (const side of [-1, 1]) {
+          const theta = angle + side * Math.PI / 6;
+          target.drawLine({
+            start: { x: end.x - head * Math.cos(theta), y: end.y - head * Math.sin(theta) },
+            end,
+            thickness,
+            color,
+          });
+        }
+      }
+      continue;
+    }
+
+    const box = {
+      x: x1,
+      y: y1,
+      borderColor: color,
+      borderWidth: thickness,
+      ...(fill ? { color: fill } : {}),
+    };
+    if (shape.type === 'rect') target.drawRectangle({ ...box, width, height });
+    else target.drawEllipse({ ...box, x: x1 + width / 2, y: y1 + height / 2, xScale: width / 2, yScale: height / 2 });
+  }
+}
+
 async function drawItems(target, page, ctx) {
   const { sharp, size, sx, sy, fontFor, scanned, raw, only, invisible, atlas } = ctx;
   for (const item of page.items || []) {
@@ -454,7 +507,8 @@ async function drawItems(target, page, ctx) {
 
     for (let row = 0; row < rows.length; row++) {
       const text = rows[row];
-      const style = (item.bold ? 'b' : '') + (item.italic ? 'i' : '');
+      const bold = item.bold === true || Number(item.weight) >= 600;
+      const style = (bold ? 'b' : '') + (item.italic ? 'i' : '');
       const parts = await fontFor(item, style, text);
       let point = rows.length > 1 ? Math.min(size0, lineHeight * 0.86) : size0;
 
