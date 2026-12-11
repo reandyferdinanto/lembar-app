@@ -575,7 +575,7 @@ function PdfList({ doc, setDirty }) {
                       dari editor ini. Pindai ulang berkas lewat PDF Editor, atau koreksi teksnya di menu Ambil Teks.
                     </span>
                   </p>
-                  <pre className="list-flat-text">{flatText(p)}</pre>
+                  <div className="list-flat-text">{flatText(p)}</div>
                 </div>
               )}
             </div>
