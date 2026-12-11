@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, saveBlob, fontPref } from '@/src/lib/api';
 import {
   baseName,
@@ -41,6 +41,12 @@ export default function Workspace({
 }) {
   const [uploadType, setUploadType] = useState('auto');
   const [vision, setVision] = useState(false);
+  const visionTouched = useRef(false);
+  // Bila penyedia AI sudah dikonfigurasi, pembacaan AI langsung dipilih agar
+  // hasil pertama lebih akurat; pengguna tetap bisa mematikannya per unggahan.
+  useEffect(() => {
+    if (me.vision && !visionTouched.current) setVision(true);
+  }, [me.vision]);
   const [scanning, setScanning] = useState(false);
   const [downloading, setDownloading] = useState(null);
   const [zipBusy, setZipBusy] = useState(false);
@@ -271,7 +277,7 @@ export default function Workspace({
               </label>
             )}
             <label className="check">
-              <input type="checkbox" name="vision" disabled={!me.vision} checked={vision} onChange={(event) => setVision(event.target.checked)} />
+              <input type="checkbox" name="vision" disabled={!me.vision} checked={vision} onChange={(event) => { visionTouched.current = true; setVision(event.target.checked); }} />
               <span>
                 {me.vision ? (
                   <>
