@@ -1,14 +1,18 @@
 {
   "name": "lembar-app",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Pindai foto dan PDF menjadi Word atau Excel dengan tabel asli.",
+  "type": "module",
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.cjs",
-    "smoke": "node --env-file-if-exists=.env smoke.cjs",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "smoke": "next build && node smoke.cjs",
+    "smoke:fast": "node smoke.cjs",
     "check": "node check.cjs"
   },
   "dependencies": {
@@ -19,12 +23,13 @@
     "@tesseract.js-data/ind": "^1.0.0",
     "docx": "9.5.1",
     "exceljs": "^4.4.0",
-    "express": "^5.1.0",
     "jszip": "^3.10.2",
-    "multer": "^2.0.2",
+    "next": "^16.5.1",
     "pdf-lib": "^1.17.1",
     "pdf-parse": "^2.4.5",
     "pdfjs-dist": "5.4.296",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "sharp": "^0.35.5",
     "stripe": "^18.5.0",
     "tesseract.js": "^7.0.0"

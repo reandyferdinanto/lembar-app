@@ -1,0 +1,791 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { api, fontHelp, FONT_OPTIONS, LAYOUT_HELP, saveBlob, setFontPref } from '@/src/lib/api';
+import {
+  baseName,
+  hasGeometry,
+  isBusy,
+  pagePayload,
+  shortDate,
+  TYPES,
+  TYPE_KEYS,
+  VIEWS,
+  kindOf,
+} from '@/src/lib/lembar';
+import CanvasEditor from './CanvasEditor';
+import { Checklist, FontPanel, Icon, Pill, Summary } from './ui';
+
+export default function Review({ me, view, doc, onDocSaved, dirty, setDirty, refresh, flash, onBack, onRetry, onConflict, apiRef }) {
+  const pdf = kindOf(doc) === 'pdf';
+  const busy = isBusy(doc.status);
+  const ready = Array.isArray(doc.result && doc.result.pages);
+  const approved = doc.status === 'approved';
+  const autoOk = approved && Boolean(doc.result && doc.result.auto);
+  const warnings = doc.result && Array.isArray(doc.result.warnings) ? doc.result.warnings.filter(Boolean) : [];
+  const [exporting, setExporting] = useState(null);
+
+  // Kanvas hanya untuk layar lebar; di layar sempit dipakai daftar baris.
+  // Perpindahan ambang 1024px menyimpan koreksi dulu supaya teks yang sedang
+  // diketik tidak hilang saat editor berganti mode.
+  const [wide, setWide] = useState(false);
+  const wideRef = useRef(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const next = window.innerWidth >= 1024;
+      if (next === wideRef.current) return;
+      if (!next && apiRef && apiRef.current) apiRef.current.save().catch(() => {});
+      wideRef.current = next;
+      setWide(next);
+    };
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, [apiRef]);
+
+  const canvas = ready && hasGeometry(doc) && wide;
+
+  // Pintasan simpan untuk mode daftar (kanvas punya penangan sendiri).
+  useEffect(() => {
+    if (canvas) return undefined;
+    const onKey = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (event.key.toLowerCase() !== 's') return;
+      event.preventDefault();
+      save().then((ok) => {
+        if (ok) flash('Koreksi tersimpan.');
+      });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+
+  /** Menyimpan koreksi: kanvas memakai simpan sendiri, daftar mengirim blok/items. */
+  async function save(approve = false) {
+    if (apiRef && apiRef.current) return apiRef.current.save(approve);
+    try {
+      const pages = pdf
+        ? doc.result.pages.map((p) => pagePayload(p))
+        : doc.result.pages.map((p) => ({ page: p.page, blocks: p.blocks }));
+      const res = await api('docs/' + doc.id, 'PUT', { pages, approve, rev: doc.rev });
+      const fresh = await api('docs/' + doc.id);
+      if (res.status) fresh.status = res.status;
+      onDocSaved(fresh);
+      setDirty(false);
+      await refresh();
+      return true;
+    } catch (err) {
+      if (/diubah/i.test(err.message)) onConflict();
+      else flash(err.message);
+      return false;
+    }
+  }
+
+  async function exportFile(format, layout, font) {
+    if (dirty) {
+      const saved = await save();
+      if (saved === false) {
+        flash('Koreksi belum tersimpan, jadi berkas belum dibuat. Periksa pesan lalu coba lagi.');
+        return;
+      }
+    }
+    setExporting(format);
+    try {
+      const query = new URLSearchParams();
+      if (layout) query.set('layout', layout);
+      if (font) query.set('font', font);
+      const response = await fetch(`/api/docs/${doc.id}/export/${format}?${query}`);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Ekspor gagal.');
+      }
+      const suffix = layout === 'positioned' ? (format === 'pdf' ? ' - hasil edit' : ' - pertahankan posisi') : layout === 'original' ? ' - halaman sebagai gambar' : '';
+      saveBlob(await response.blob(), baseName(doc.name) + suffix + '.' + format);
+      const name = format === 'docx' ? 'Word' : format === 'xlsx' ? 'Excel' : format === 'pdf' ? 'PDF' : format.toUpperCase();
+      flash(`${name} selesai disiapkan dan sedang diunduh.`);
+    } catch (err) {
+      flash(err.message);
+    } finally {
+      setExporting(null);
+    }
+  }
+
+  const meta = (
+    <div className="meta">
+      <Pill status={doc.status} />
+      {pdf ? null : (
+        <span className="type-select">
+          <label className="sr-only" htmlFor="doc-type">
+            Jenis dokumen
+          </label>
+          <select
+            id="doc-type"
+            className="form-control compact"
+            value={doc.menu}
+            disabled={busy}
+            onChange={async (event) => {
+              const menu = event.target.value;
+              try {
+                await api('docs/' + doc.id, 'PATCH', { menu, rev: doc.rev });
+                const fresh = await api('docs/' + doc.id);
+                onDocSaved(fresh);
+                await refresh();
+                flash('Jenis dokumen diperbarui.');
+              } catch (err) {
+                flash(err.message);
+                event.target.value = doc.menu;
+              }
+            }}
+          >
+            {TYPES[doc.menu] ? null : (
+              <option value="" disabled>
+                Jenis belum ditentukan
+              </option>
+            )}
+            {TYPE_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {TYPES[key].label}
+              </option>
+            ))}
+          </select>
+        </span>
+      )}
+      <span>{doc.pages} halaman</span>
+      <span>{shortDate(doc.created)}</span>
+    </div>
+  );
+
+  const back = (
+    <button type="button" className="linkbtn backlink" onClick={onBack}>
+      <Icon name="chevron-left" />
+      Kembali ke {VIEWS[view].label}
+    </button>
+  );
+
+  async function reprocess() {
+    const message =
+      (pdf ? 'Scan ulang dokumen ini?' : 'Baca ulang dokumen ini?') +
+      ' Koreksi manual akan diganti dengan hasil pembacaan baru.';
+    if (!window.confirm(message)) return;
+    setDirty(false);
+    await api('docs/' + doc.id + '/reprocess', 'POST');
+    onRetry();
+    flash(pdf ? 'Dokumen masuk antrean scan ulang.' : 'Dokumen masuk antrean pembacaan ulang.');
+  }
+
+  async function remove() {
+    if (!window.confirm('Hapus dokumen ini beserta hasil pindainya?')) return;
+    await api('docs/' + doc.id, 'DELETE');
+    setDirty(false);
+    onBack();
+  }
+
+  const dangerZone = (
+    <div className="danger-zone">
+      <button type="button" className="linkbtn" onClick={remove}>
+        <Icon name="trash" />
+        Hapus dokumen ini
+      </button>
+    </div>
+  );
+
+  const approveButton =
+    autoOk ? (
+      <span className="auto-ok">
+        <Icon name="check2-circle" />
+        Disetujui otomatis
+      </span>
+    ) : (
+      <button
+        className="btn btn-primary"
+        type="button"
+        disabled={approved}
+        onClick={async () => {
+          const ok = await save(true);
+          if (ok) flash('Dokumen ditandai selesai.');
+        }}
+      >
+        <Icon name="check2-circle" />
+        {approved ? 'Sudah selesai' : 'Tandai selesai'}
+      </button>
+    );
+
+  const saveButton = (
+    <button
+      className="btn btn-light"
+      type="button"
+      onClick={async () => {
+        const ok = await save();
+        if (ok) flash('Koreksi tersimpan.');
+      }}
+    >
+      <Icon name="save" />
+      {pdf ? 'Simpan' : 'Simpan koreksi'}
+    </button>
+  );
+
+  /* ------------------------------ bukan siap ----------------------------- */
+
+  if (busy) {
+    return (
+      <>
+        <section className="headline">
+          {back}
+          <h1 className="doc-title">{doc.name}</h1>
+          {meta}
+        </section>
+        <section className="card pad">
+          <div className="rowline">
+            <h2>{pdf ? 'Sedang memindai dokumen' : 'Sedang membaca dokumen'}</h2>
+            <a className="linkbtn" href={'/api/docs/' + doc.id + '/source'} target="_blank" rel="noopener">
+              Dokumen asli <Icon name="box-arrow-up-right" />
+            </a>
+          </div>
+          {pdf ? (
+            <ScanAnim title="Sedang memindai halaman" note="Halaman dibaca satu per satu. Editor terbuka otomatis setelah pemindaian selesai, biasanya dalam beberapa detik." />
+          ) : (
+            <div className="reading" role="status" aria-live="polite">
+              <Icon name="arrow-repeat" />
+              <div>
+                <b>Sedang membaca dokumen</b>
+                <p>Halaman diproses satu per satu. Hasil muncul otomatis, biasanya dalam beberapa detik.</p>
+              </div>
+            </div>
+          )}
+          {dangerZone}
+        </section>
+      </>
+    );
+  }
+
+  if (!ready) {
+    return (
+      <>
+        <section className="headline">
+          {back}
+          <h1 className="doc-title">{doc.name}</h1>
+          {meta}
+        </section>
+        <section className="card pad">
+          <div className="rowline">
+            <h2>Dokumen gagal dibaca</h2>
+            <a className="linkbtn" href={'/api/docs/' + doc.id + '/source'} target="_blank" rel="noopener">
+              Dokumen asli <Icon name="box-arrow-up-right" />
+            </a>
+          </div>
+          <div className="error-block">
+            <Icon name="exclamation-triangle" />
+            <h3>Tidak ada teks yang terbaca</h3>
+            <p>{doc.result?.error || 'Coba foto yang lebih terang dan tajam, atau unggah PDF asli.'}</p>
+            <div className="actions" style={{ margin: 0 }}>
+              <button className="btn btn-primary" type="button" onClick={reprocess}>
+                <Icon name="arrow-repeat" />
+                Coba {pdf ? 'scan' : 'baca'} ulang
+              </button>
+              <button className="btn btn-light" type="button" onClick={onRetry}>
+                <Icon name="arrow-clockwise" />
+                Unggah ulang
+              </button>
+            </div>
+          </div>
+          {dangerZone}
+        </section>
+      </>
+    );
+  }
+
+  /* -------------------------------- siap -------------------------------- */
+
+  const sidebar = pdf ? (
+    <>
+      <section className="card pad">
+        <PdfExportCard />
+      </section>
+      <section className="card pad">{dangerZone}</section>
+    </>
+  ) : (
+    <>
+      <section className="card pad">
+        <Summary menu={doc.menu} result={doc.result} />
+        <FontPanel result={doc.result} />
+        {warnings.length ? (
+          <div className="warn-block">
+            <Icon name="exclamation-triangle" />
+            <div>{warnings.join(' ')}</div>
+          </div>
+        ) : null}
+      </section>
+      <section className="card pad">
+        <OfficeExport
+          me={me}
+          doc={doc}
+          ready={ready}
+          recommended={null}
+          exporting={exporting}
+          onExport={exportFile}
+          flash={flash}
+        />
+      </section>
+      <section className="card pad">
+        <div className="review-actions">
+          {saveButton}
+          <button className="btn btn-light" type="button" onClick={reprocess}>
+            <Icon name="arrow-repeat" />
+            Baca ulang
+          </button>
+          {approveButton}
+        </div>
+        {dangerZone}
+      </section>
+    </>
+  );
+
+  return (
+    <>
+      <section className="headline">
+        {back}
+        <h1 className="doc-title">{doc.name}</h1>
+        {meta}
+      </section>
+
+      <div className="editor-shell">
+        <section className="card pad editor-card">
+          <div className="rowline">
+            <h2>{pdf ? 'Teks pada halaman' : 'Hasil pindai'}</h2>
+            <a className="linkbtn ed-source" href={'/api/docs/' + doc.id + '/source'} target="_blank" rel="noopener">
+              Dokumen asli <Icon name="box-arrow-up-right" />
+            </a>
+          </div>
+          <p className="ed-hint">
+            <Icon name="info-circle" />
+            <span>{hint(pdf, canvas)}</span>
+          </p>
+
+          {canvas ? (
+            <CanvasEditor
+              doc={doc}
+              kind={kindOf(doc)}
+              flash={flash}
+              apiRef={apiRef}
+              onDirty={() => setDirty(true)}
+              onClean={() => setDirty(false)}
+              onSaved={onDocSaved}
+              onConflict={onConflict}
+            />
+          ) : pdf ? (
+            <PdfList doc={doc} setDirty={setDirty} />
+          ) : (
+            <Blocks doc={doc} setDirty={setDirty} />
+          )}
+
+          <div className="editor-actions">
+            <button
+              type="button"
+              className="btn btn-light"
+              onClick={async () => {
+                const ok = await save();
+                if (ok) flash('Koreksi tersimpan.');
+              }}
+            >
+              <Icon name="save" />
+              {pdf ? 'Simpan' : 'Simpan koreksi'}
+            </button>
+            <button type="button" className="btn btn-light" onClick={reprocess}>
+              <Icon name="arrow-repeat" />
+              {pdf ? 'Scan ulang' : 'Baca ulang'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary ed-download"
+              disabled={exporting === (pdf ? 'pdf' : me.formats[doc.menu] || 'xlsx')}
+              onClick={() => exportFile(pdf ? 'pdf' : me.formats[doc.menu] || 'xlsx', pdf ? 'positioned' : 'editable', pdf ? '' : undefined)}
+            >
+              <Icon name="download" />
+              Unduh
+            </button>
+          </div>
+        </section>
+
+        <div className="editor-side">{sidebar}</div>
+      </div>
+
+      <div className="action-bar">
+        {saveButton}
+        {pdf ? (
+          <button className="btn btn-primary" type="button" onClick={() => exportFile('pdf', 'positioned', '')}>
+            <Icon name="download" />
+            Unduh PDF
+          </button>
+        ) : (
+          approveButton
+        )}
+      </div>
+    </>
+  );
+}
+
+function hint(pdf, canvas) {
+  if (pdf && !canvas) {
+    return (
+      <>
+        Di layar sempit, teks ditampilkan sebagai daftar baris. Klik satu baris, lalu ketik perbaikannya.{' '}
+        <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan. Buka di layar lebar untuk mengedit langsung di atas halaman.
+      </>
+    );
+  }
+  if (!canvas) {
+    return (
+      <>
+        Pratinjau posisi. Di layar ini, sunting teks lewat <b>Mode daftar</b>; buka di layar lebar untuk mengedit
+        langsung di kanvas.
+      </>
+    );
+  }
+  if (pdf) {
+    return (
+      <>
+        Klik satu baris lalu ketik perbaikannya, atau tarik kotaknya untuk memindahkan. Kotak memanjang ke kanan
+        mengikuti panjang teks, jadi kalimat yang lebih panjang tidak terpotong. <kbd>Enter</kbd>/<kbd>Tab</kbd>{' '}
+        pindah baris, <kbd>Esc</kbd> membatalkan, <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan, tahan <kbd>Spasi</kbd>{' '}
+        untuk melihat dokumen asli.
+      </>
+    );
+  }
+  return (
+    <>
+      Klik satu baris atau sel untuk mengubah teks. <kbd>Enter</kbd>/<kbd>Tab</kbd> pindah ke baris berikutnya,{' '}
+      <kbd>Shift</kbd>+<kbd>Enter</kbd> menambah baris di kotak bergaris putus-putus, <kbd>Esc</kbd> membatalkan,{' '}
+      <kbd>Ctrl</kbd>+<kbd>S</kbd> menyimpan, tahan <kbd>Spasi</kbd> untuk melihat dokumen asli.
+    </>
+  );
+}
+
+function ScanAnim({ title, note }) {
+  return (
+    <div className="scanning">
+      <div className="scan-frame" aria-hidden="true">
+        <span className="scan-sheet">
+          <span className="scan-beam" />
+        </span>
+      </div>
+      <div className="scan-progress" aria-hidden="true">
+        <span />
+      </div>
+      <div className="scan-copy" role="status" aria-live="polite">
+        <b>{title}</b>
+        <p>{note}</p>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------- editor daftar (sempit) ------------------------ */
+
+function PdfList({ doc, setDirty }) {
+  useEffect(() => {
+    document.querySelectorAll('textarea.list-input').forEach(autoGrow);
+  }, [doc]);
+
+  return (
+    <div className="list-editor">
+      {doc.result.pages.map((p, index) => (
+        <details key={p.page} className="list-page" open={index === 0}>
+          <summary>
+            <span>
+              <Icon name="file-earmark-text" />
+              Halaman {p.page}
+            </span>
+            <span className="muted-line">{p.items.length} baris</span>
+          </summary>
+          <div className="list-body">
+            <img className="list-thumb" src={'/api/docs/' + doc.id + '/pages/' + p.page + '/thumb'} alt={`Pratinjau halaman ${p.page}`} loading="lazy" />
+            <ol className="list-rows">
+              {p.items.map((item, i) => (
+                <li key={i} className="list-row">
+                  <span className="list-num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <textarea
+                    className="form-control list-input"
+                    rows={1}
+                    defaultValue={item.text}
+                    aria-label={`Baris ${i + 1} halaman ${p.page}`}
+                    spellCheck="false"
+                    onInput={(event) => {
+                      autoGrow(event.target);
+                      const text = event.target.value.replace(/\s+/g, ' ').trim();
+                      if (item.text !== text) {
+                        item.before ??= item.text;
+                        item.text = text;
+                        item.edited = Boolean(item.moved) || Boolean(item.styleEdited) || text !== item.before;
+                        setDirty(true);
+                      }
+                    }}
+                    onBlur={(event) => {
+                      event.target.value = item.text;
+                      autoGrow(event.target);
+                    }}
+                  />
+                </li>
+              ))}
+            </ol>
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------- editor blok (ekstrak) ------------------------- */
+
+function Blocks({ doc, setDirty }) {
+  const [, force] = useState(0);
+  return (
+    <>
+      {doc.result.pages.map((p, pageIndex) => (
+        <div className="sheet" id={'page-' + p.page} key={p.page}>
+          <h3>
+            <Icon name="file-earmark-text" />
+            Halaman {p.page} · {p.method}
+          </h3>
+          {(p.blocks || []).map((b, i) =>
+            b.type === 'text' ? (
+              <div key={i}>
+                <textarea
+                  className="form-control transcript"
+                  aria-label={`Teks halaman ${pageIndex + 1}`}
+                  defaultValue={b.lines.join('\n')}
+                  onInput={(event) => {
+                    autoGrow(event.target);
+                    b.lines = event.target.value.split('\n');
+                    setDirty(true);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="linkbtn"
+                  onClick={() => {
+                    const rows = b.lines.filter((l) => l.trim()).map((l) => l.split(/\t| {2,}|\s*\|\s*/));
+                    const width = Math.max(1, ...rows.map((r) => r.length));
+                    p.blocks[i] = {
+                      type: 'table',
+                      headers: Array.from({ length: width }, (_, j) => 'Kolom ' + (j + 1)),
+                      rows: rows.map((r) => Array.from({ length: width }, (_, j) => r[j] || '')),
+                    };
+                    setDirty(true);
+                    // Paksa gambar ulang: blok yang sama kini menjadi tabel.
+                    force((x) => x + 1);
+                  }}
+                >
+                  <Icon name="table" />
+                  Ubah teks menjadi tabel
+                </button>
+              </div>
+            ) : (
+              <div key={i}>
+                <p className="table-note">
+                  <Icon name="table" />
+                  Tabel {b.headers.length} kolom · {b.rows.length + 1} baris
+                </p>
+                <Scroller className="cells" label="Tabel hasil baca">
+                  <table>
+                    <colgroup>
+                      {columnWidths(b).map((w, c) => (
+                        <col key={c} style={{ width: w + '%' }} />
+                      ))}
+                    </colgroup>
+                    <tbody>
+                      {[b.headers, ...b.rows].map((row, r) => (
+                        <tr key={r}>
+                          {row.map((value, c) => (
+                            <td key={c}>
+                              <input
+                                aria-label={`Baris ${r + 1} kolom ${c + 1}`}
+                                defaultValue={value}
+                                onInput={(event) => {
+                                  if (r === 0) b.headers[c] = event.target.value;
+                                  else b.rows[r - 1][c] = event.target.value;
+                                  setDirty(true);
+                                }}
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </Scroller>
+              </div>
+            ),
+          )}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Wadah geser yang menandai dirinya sendiri saat isinya lebih lebar dari
+ * layar: hanya ketika meluap ia menjadi fokusabel, sehingga pengguna keyboard
+ * bisa menggulir tabel tanpa menambah perhentian Tab yang tidak perlu.
+ */
+function Scroller({ className, label, children }) {
+  const ref = useRef(null);
+  const [overflow, setOverflow] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const check = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
+    check();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(check);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const extra = overflow ? { 'data-scroll': '', tabIndex: 0, role: 'region', 'aria-label': label } : {};
+
+  return (
+    <div ref={ref} className={className} {...extra}>
+      {children}
+    </div>
+  );
+}
+
+function columnWidths(block) {
+  const grid = [block.headers, ...block.rows];
+  const weights = grid[0].map((_, c) => Math.min(24, Math.max(4, Math.max(...grid.map((row) => String(row[c] ?? '').length)))));
+  const total = weights.reduce((a, b) => a + b, 0);
+  return weights.map((w) => Math.max(13, Math.round((w / total) * 100)));
+}
+
+function autoGrow(el) {
+  el.style.removeProperty('height');
+  el.style.height = 'auto';
+  el.style.height = el.scrollHeight + 'px';
+}
+
+/* ------------------------------ ekspor ------------------------------ */
+
+function OfficeExport({ me, doc, ready, recommended, exporting, onExport }) {
+  const docRecommend = recommended || (me.formats && me.formats[doc.menu]) || 'xlsx';
+  const others = ['csv', 'txt', ...(me.pdf ? ['pdf'] : [])];
+  return (
+    <section className="export">
+      <div className="export-head">
+        <h3>Unduh hasil</h3>
+        <p>Pilih “Tabel &amp; teks hasil koreksi” agar garis tabel menjadi tabel Word/Excel yang bisa diedit.</p>
+      </div>
+      <div className="export-grid">
+        <OfficeCard format="docx" name="Word" icon="file-earmark-word" ready={ready} recommended={docRecommend === 'docx'} exporting={exporting} onExport={onExport} />
+        <OfficeCard format="xlsx" name="Excel" icon="file-earmark-excel" ready={ready} recommended={docRecommend === 'xlsx'} exporting={exporting} onExport={onExport} />
+      </div>
+      <div className="export-more">
+        <b>Format lain</b>
+        {others.map((f) => (
+          <button
+            key={f}
+            className={'btn btn-light' + (exporting === f ? ' is-loading' : '')}
+            type="button"
+            disabled={exporting === f}
+            onClick={() => onExport(f, null, f === 'pdf' ? '' : undefined)}
+          >
+            {f === 'pdf' ? 'PDF berteks' : f.toUpperCase()}
+            {docRecommend === f ? (
+              <>
+                {' '}
+                <span className="tag">Disarankan</span>
+              </>
+            ) : null}
+          </button>
+        ))}
+      </div>
+      {ready ? null : <p className="muted-line" style={{ marginTop: 10 }}>Dokumen gagal dibaca: ekspor memakai gambar halaman asli, bukan teks hasil OCR.</p>}
+    </section>
+  );
+}
+
+function OfficeCard({ format, name, icon, ready, recommended, exporting, onExport }) {
+  const original = format === 'docx';
+  const fallback = ready ? 'editable' : 'positioned';
+  const [layout, setLayout] = useState(fallback);
+  const [font, setFont] = useState('original');
+
+  return (
+    <div className="export-card">
+      <div className="rowline">
+        <h4>
+          <Icon name={icon} />
+          {name}
+        </h4>
+        {ready && recommended ? <span className="tag">Disarankan</span> : null}
+      </div>
+      <label className="field" style={{ margin: 0 }}>
+        <span>Tata letak {format.toUpperCase()}</span>
+        <select className="form-control" value={layout} onChange={(event) => setLayout(event.target.value)}>
+          {ready ? <option value="editable">Tabel &amp; teks hasil koreksi</option> : null}
+          <option value="positioned">Pertahankan posisi</option>
+          {original ? <option value="original">Halaman sebagai gambar</option> : null}
+        </select>
+      </label>
+      <small aria-live="polite">{LAYOUT_HELP[layout] || LAYOUT_HELP[fallback]}</small>
+      <label className="field" style={{ margin: 0 }}>
+        <span>Font {format.toUpperCase()}</span>
+        <select
+          className="form-control"
+          value={font}
+          onChange={(event) => {
+            setFont(event.target.value);
+            setFontPref(event.target.value);
+          }}
+        >
+          {FONT_OPTIONS.map((f) => (
+            <option key={f} value={f}>
+              {f === 'original' ? 'Ikuti font asli' : f}
+            </option>
+          ))}
+        </select>
+      </label>
+      <small aria-live="polite">{fontHelp(font, null)}</small>
+      <button
+        className={'btn ' + (ready ? 'btn-primary' : 'btn-light') + (exporting === format ? ' is-loading' : '')}
+        type="button"
+        disabled={exporting === format}
+        onClick={() => onExport(format, layout, font)}
+      >
+        <Icon name="download" />
+        <span>{exporting === format ? 'Menyiapkan…' : 'Unduh ' + name}</span>
+      </button>
+    </div>
+  );
+}
+
+function PdfExportCard() {
+  return (
+    <div className="export-card">
+      <div className="rowline">
+        <h3>
+          <Icon name="file-earmark-pdf" />
+          Hasil simpan PDF
+        </h3>
+        <span className="tag">Posisi asli</span>
+      </div>
+      <p className="muted-line" style={{ margin: 0 }}>
+        Halaman, tabel, grafik, dan ukuran kertas tetap seperti dokumen asli. Hanya tulisan yang Anda koreksi atau geser
+        yang ditulis ulang.
+      </p>
+      <div style={{ margin: '8px 0 0' }}>
+        <Checklist
+          items={[
+            'Teks bisa dipilih dan dicari di PDF.',
+            'Kotak teks boleh lebih panjang dari aslinya (memanjang ke kanan).',
+            'Kotak yang digeser dibersihkan dari posisi lamanya.',
+          ]}
+        />
+      </div>
+    </div>
+  );
+}

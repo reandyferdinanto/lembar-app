@@ -1,17 +1,19 @@
 # Lembar OCR
 
-Aplikasi OCR lokal untuk Finance, Pajak, Gudang, dan Data Entry. Node.js 24+, SQLite, tanpa build step. Akun baru mendapatkan 10 halaman uji coba. Tiap akun memiliki dokumen privat. Paket Pro memakai kuota per bulan kalender UTC.
+Aplikasi OCR lokal untuk Finance, Pajak, Gudang, dan Data Entry. Next.js (App Router), Node.js 24+, SQLite. Akun baru mendapatkan 10 halaman uji coba. Tiap akun memiliki dokumen privat. Paket Pro memakai kuota per bulan kalender UTC.
 
 ## Menjalankan di Windows
 
-Aplikasi ini mandiri: semua dependensi runtime dan aset tema sudah ada di repo ini. Tidak perlu folder `bot-po-whatsapp` atau `bot-po-ui`.
+Aplikasi ini mandiri: semua dependensi runtime dan aset ikon sudah ada di repo ini. Tidak perlu folder `bot-po-whatsapp` atau `bot-po-ui`.
 
 ```powershell
 npm.cmd ci
-npm.cmd start
+npm.cmd run build
+npm.cmd start        # produksi
+# atau: npm.cmd run dev   (mode pengembangan, memuat ulang otomatis)
 ```
 
-Buka http://localhost:4178 dan pilih Daftar. Butuh Node.js 24 atau lebih baru. File database dan cache bahasa tersimpan di data/. Cadangkan folder data secara privat. Proses antrean mendukung satu instance aplikasi.
+Port mengikuti `PORT` di `.env` (contoh: `PORT=4178`); tanpa itu, Next.js memakai 3000. Buka alamat tersebut dan pilih Daftar. Butuh Node.js 24 atau lebih baru. File database dan cache bahasa tersimpan di `data/`. Cadangkan folder data secara privat. Proses antrean mendukung satu instance aplikasi.
 
 ## Pemakaian
 
@@ -25,7 +27,7 @@ Saat dokumen dibaca, aplikasi menyimpan posisi tiap baris teks dan kotak tabelny
 
 Halaman **Periksa** pada layar lebar (≥1024px) menampilkan kanvas: gambar halaman bersih dengan teks hasil baca menempel tepat di posisinya. Klik satu baris atau sel tabel untuk membetulkan, lalu tekan Enter/Tab untuk pindah ke baris berikutnya, Esc untuk membatalkan baris itu, Ctrl+Z untuk mengurungkan, dan Ctrl+S untuk menyimpan segera. Perubahan tersimpan otomatis 1,2 detik setelah berhenti mengetik; indikator di toolbar menunjukkan "Belum tersimpan", "Menyimpan…", atau "Tersimpan 09:41". Teks dengan keyakinan rendah diberi garis kuning dan bisa disaring lewat **Hanya ragu**. Tombol **Lihat asli** menampilkan dokumen asli sebagai pembanding; menahan tombol Spasi melakukan hal yang sama sesaat. Bila dokumen diubah di tab lain, penyimpanan berhenti dengan dialog **Dokumen berubah** yang menawarkan muat ulang atau salin perubahan, bukan menimpa diam-diam.
 
-Di layar sempit, kanvas hanya menjadi pratinjau (**Buka kanvas**, tanpa mengubah teks) dan penyuntingan tetap memakai daftar teks/tabel di bawahnya. Dokumen hasil AI Vision tidak punya posisi teks, sehingga selalu memakai daftar tersebut.
+Di layar sempit (<1024px), kanvas diganti daftar baris/tabel yang bisa diketik langsung, dan kembali otomatis ke kanvas saat layar dilebarkan (koreksi tersimpan lebih dulu). Dokumen hasil AI Vision tidak punya posisi teks, sehingga selalu memakai daftar tersebut.
 
 Font dokumen ikut terbaca untuk PDF yang punya lapisan teks. Nama font asli tiap baris diambil dari resource PDF (mis. Arial, Tahoma, Helvetica), termasuk tebal/miring dan ukurannya, lalu ditampilkan sebagai ringkasan **Font dokumen** di halaman tinjau dan di toolbar kanvas saat sebuah baris dipilih. Saat mengunduh Word atau Excel, pilihan **Font** menentukan hasilnya: **Ikuti font asli** memakai font tiap baris, sedangkan memilih satu font (Arial, Calibri, Times New Roman, Courier New, Tahoma, Verdana) menyeragamkan seluruh dokumen. Pilihan terakhir diingat di peramban dan dipakai juga oleh tombol unduh cepat pada daftar dokumen. Nama font dipetakan ke keluarga yang tersedia di Windows, macOS, dan LibreOffice agar Word tidak mengganti font secara acak; font tidak ditanam ke dalam berkas karena DOCX/XLSX tidak mendukungnya lewat pustaka yang dipakai. Dokumen hasil pindai atau foto tidak menyimpan metadata font, jadi aplikasi mengatakannya terus terang dan menyarankan memilih satu font agar hasilnya seragam. Dokumen yang dibaca sebelum fitur ini ada perlu **Baca ulang** untuk mendapatkan data font.
 
@@ -110,19 +112,31 @@ latar halaman, ukuran/ketebalan huruf, dan penanda garis tabel tersimpan ulang.
 ## Verifikasi
 
 ```powershell
-npm run check
-npm run smoke
+npm run check   # sintaks semua berkas .cjs/.js (komponen .jsx lewat `npm run build`)
+npm run build   # kompilasi Next.js + cek tipe
+npm run smoke   # build lalu uji end-to-end lewat `next start`
 ```
 
-`check` memeriksa sintaks semua berkas `.cjs`/`.js` tanpa menjalankan aplikasi.
+`smoke:fast` menjalankan ulang uji tanpa build bila hasil build belum berubah.
 
 Uji memakai database sementara dan dokumen sintetis. Menjalankan OCR foto dan PDF, koreksi, kontrol akses dokumen, empat format ekspor, keputusan "siap unduh otomatis", unduhan ZIP, penyimpanan posisi teks + gambar halaman, ekspor "pertahankan posisi" dari data tersimpan, dan pembersihan cache saat dokumen dihapus.
 
 ## Struktur
 
+Aplikasi memakai **Next.js App Router**: UI React di `src/`, HTTP API di Route Handlers, sedangkan mesin OCR tetap CommonJS dan dimuat saat runtime.
+
 | Berkas | Isi |
 |---|---|
-| `server.cjs` | Express, auth, antrean job, endpoint dokumen dan ekspor |
+| `app/layout.jsx` | Kerangka HTML, metadata, tema terang, dan ikon Bootstrap |
+| `app/page.jsx` | Titik masuk halaman tunggal yang merender `<App />` |
+| `app/api/**/route.js` | Route Handler: auth, dokumen, halaman, ekspor, pratinjau, langganan |
+| `src/server/core.cjs` | Satu-satunya pemilik koneksi SQLite, sesi, kuota, dan antrean job |
+| `src/server/http.js` | Helper request/response bersama (JSON, berkas, cookie, origin check) |
+| `src/server/load.js` | Pemuat malas mesin CommonJS agar build tidak membuka database |
+| `src/components/` | UI React: `App`, `Auth`, `Workspace`, `Review`, `CanvasEditor`, `Billing`, `ui` |
+| `src/lib/` | Konstanta & label (`lembar.js`), klien API (`api.js`), penyesuai teks kanvas (`fit.js`) |
+| `src/styles/` | `tokens.css` (variabel warna/radius/bayangan) dan `app.css` (komponen) |
+| `public/vendor/` | Ikon Bootstrap (font + CSS), disajikan apa adanya |
 | `engine.cjs` | Baca dokumen (teks PDF / OCR lokal / Vision) dan tulis tiap format |
 | `gridDetect.cjs` | Deteksi tabel dari garis kotak tercetak |
 | `tableDetect.cjs` | Deteksi tabel dari kolom teks yang sejajar |
@@ -135,11 +149,11 @@ Uji memakai database sementara dan dokumen sintetis. Menjalankan OCR foto dan PD
 | `lib/pdf-text.cjs` | Sunting objek teks PDF digital lewat PDFium |
 | `lib/pdf-fonts.cjs` | Daftar font yang tertanam di PDF |
 | `lib/deps.cjs` | Resolver modul runtime lokal |
-| `public/` | SPA vanilla tanpa build: `app.js`, `app.css`, `tokens.css`, `vendor/` (ikon) |
 | `smoke.cjs` | Uji regresi end-to-end |
 | `check.cjs` | Pemeriksa sintaks seluruh berkas `.cjs`/`.js` |
 
-Seluruh warna, radius, bayangan, dan durasi animasi dideklarasikan di `public/tokens.css`; jangan menambah nilai warna mentah di `app.css`.
+Seluruh warna, radius, bayangan, dan durasi animasi dideklarasikan di `src/styles/tokens.css`; jangan menambah nilai warna mentah di `src/styles/app.css`. Aplikasi ini khusus tema terang (tidak ada token mode gelap).
+
 
 ## Debug
 

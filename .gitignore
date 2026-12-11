@@ -4,3 +4,6 @@ data/
 tmp-*
 *.log
 .ui-craft/
+
+# Direktori build Next.js
+.next/

@@ -1,0 +1,8 @@
+@import '../src/styles/tokens.css';
+@import '../src/styles/app.css';
+
+/*
+ * Gaya global. Nilai warna, radius, bayangan, dan durasi animasi hanya boleh
+ * dideklarasikan di src/styles/tokens.css; aturan komponen tinggal di
+ * src/styles/app.css.
+ */

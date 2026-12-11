@@ -4,12 +4,13 @@ const { execFileSync } = require('node:child_process');
 
 /**
  * Pemeriksaan sintaks cepat tanpa menjalankan aplikasi:
- * setiap berkas .cjs/.js di repo (kecuali node_modules dan data) diuji
- * dengan `node --check`. Dipakai sebelum commit.
+ * setiap berkas .cjs/.js di repo (kecuali node_modules, data, .next) diuji
+ * dengan `node --check`. Berkas .jsx tidak bisa dibaca `node --check`, jadi
+ * komponen React diverifikasi lewat `npm run build`.
  */
 
 const ROOT = __dirname;
-const SKIP = new Set(['node_modules', 'data', '.git', '.ui-craft']);
+const SKIP = new Set(['node_modules', 'data', '.git', '.ui-craft', '.next']);
 const files = [];
 
 function walk(dir) {

@@ -8,7 +8,8 @@ const {PDFDocument}=require('pdf-lib');
 (async()=>{
  const testDir=fs.mkdtempSync(path.join(os.tmpdir(),'lembar-test-'));
  const base='http://127.0.0.1:43781';
- const child=spawn(process.execPath,['server.cjs'],{cwd:__dirname,env:{...process.env,DATA_DIR:testDir,PORT:'43781',APP_URL:base,STRIPE_SECRET_KEY:'',VISION_KEY:''},stdio:['ignore','pipe','inherit']});
+ // Server uji adalah hasil build Next.js: antrean OCR tetap satu proses Node.
+ const child=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','43781'],{cwd:__dirname,env:{...process.env,DATA_DIR:testDir,PORT:'43781',APP_URL:base,STRIPE_SECRET_KEY:'',VISION_KEY:''},stdio:['ignore','pipe','inherit']});
  const ended=once(child,'exit');
  try{
   let ready=false;for(let i=0;i<80;i++){await new Promise(r=>setTimeout(r,150));try{if((await fetch(base)).ok){ready=true;break;}}catch{}}
