@@ -377,6 +377,10 @@ nav button{position:relative}
 .tx::before,.cell-tx::before{content:"";position:absolute;inset:-4px}
 .tx:hover,.cell-tx:hover{background:var(--leaf-wash);outline:1px solid var(--leaf-line)}
 .tx:focus,.cell-tx:focus{background:var(--surface);outline:2px solid var(--focus);outline-offset:1px;box-shadow:var(--shadow-1)}
+/* Di layar sentuh, usapan di atas teks tetap menggulir halaman. Seret baru
+   dimulai setelah tekan-tahan ±280 ms, dan keadaan itu ditandai garis fokus. */
+@media (hover:none){.tx,.cell-tx{touch-action:pan-y}}
+.tx.is-armed{outline:2px dashed var(--focus);outline-offset:2px;background:var(--leaf-wash)}
 /* Baris dengan keyakinan rendah tidak lagi diwarnai di atas teks: penandanya
    berupa batang kecil di margin kiri halaman (lihat .ragu-tick). Latar krem
    hanya muncul saat baris disentuh atau mode "Hanya ragu" dinyalakan. */

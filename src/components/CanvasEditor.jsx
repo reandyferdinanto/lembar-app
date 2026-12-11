@@ -114,7 +114,10 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
   const dragRef = useRef(null);
   const fitDone = useRef(false);
   const saveTimer = useRef(null);
-  const hist = useRef([snapPage(pageOf(doc, page))]);
+  // Riwayat berupa satu tumpukan global berisi rekaman per halaman. Dengan
+  // begitu urungkan setelah pindah halaman tetap mengenai perubahan terakhir,
+  // dan tampilan kembali ke halaman tempat perubahan itu dibuat.
+  const hist = useRef([{ page, snap: snapPage(pageOf(doc, page)) }]);
   const hi = useRef(0);
   const saved = useRef(new Map(doc.result.pages.map((p) => [p.page, pageSignature(p)])));
   const pending = useRef(null);
@@ -132,7 +135,7 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     const p = pageOf(doc, pageRef.current);
     if (!p) return;
     hist.current = hist.current.slice(0, hi.current + 1);
-    hist.current.push(snapPage(p));
+    hist.current.push({ page: p.page, snap: snapPage(p) });
     if (hist.current.length > 50) hist.current.shift();
     hi.current = hist.current.length - 1;
   }, [doc]);
@@ -389,35 +392,50 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     }
   }, [currentPage, doc.id]);
 
-  const undo = () => {
-    if (hi.current <= 0) return;
-    hi.current -= 1;
-    applySnap(pageOf(doc, pageRef.current), hist.current[hi.current]);
-    bump();
-    markDirty();
-  };
-
-  const redo = () => {
-    if (hi.current >= hist.current.length - 1) return;
-    hi.current += 1;
-    applySnap(pageOf(doc, pageRef.current), hist.current[hi.current]);
-    bump();
-    markDirty();
-  };
-
-  const goPage = (n) => {
-    commitActive();
-    const target = pageOf(doc, n);
-    if (!target) return;
-    setPage(n);
+  /** Kembalikan pilihan dan tampilan ke keadaan netral setelah pindah halaman. */
+  const resetView = () => {
     setCompare(false);
     fitDone.current = false;
     setFocused(null);
     setStyleIndex(null);
     setShapeSel(null);
     setTool(null);
-    hist.current = [snapPage(target)];
-    hi.current = 0;
+  };
+
+  /** Terapkan satu rekaman riwayat; pindah halaman bila rekaman itu milik halaman lain. */
+  const restore = (entry) => {
+    if (!entry) return;
+    if (entry.page !== pageRef.current) {
+      resetView();
+      pageRef.current = entry.page;
+      setPage(entry.page);
+    }
+    applySnap(pageOf(doc, entry.page), entry.snap);
+    bump();
+    markDirty();
+  };
+
+  const undo = () => {
+    commitActive();
+    if (hi.current <= 0) return;
+    hi.current -= 1;
+    restore(hist.current[hi.current]);
+  };
+
+  const redo = () => {
+    commitActive();
+    if (hi.current >= hist.current.length - 1) return;
+    hi.current += 1;
+    restore(hist.current[hi.current]);
+  };
+
+  const goPage = (n) => {
+    commitActive();
+    const target = pageOf(doc, n);
+    if (!target) return;
+    pageRef.current = n;
+    setPage(n);
+    resetView();
     bump();
   };
 
@@ -820,6 +838,11 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
     const target = hostRef.current;
     if (!target) return undefined;
 
+    const clearPress = (drag) => {
+      if (drag && drag.timer) clearTimeout(drag.timer);
+      if (drag) drag.timer = null;
+    };
+
     const down = (event) => {
       if (event.button !== 0) return;
       const el = event.target.closest && event.target.closest('.tx[data-drag="1"]');
@@ -829,7 +852,7 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       const p = pageOf(doc, pageRef.current);
       const item = p && p.items[+el.dataset.i];
       if (!p || !item) return;
-      dragRef.current = {
+      const drag = {
         el,
         item,
         id: event.pointerId,
@@ -841,7 +864,21 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
         before: { x: item.x, y: item.y, right: item.right, bottom: item.bottom },
         page: { w: p.width, h: p.height },
         started: false,
+        // Di layar sentuh, seret baru aktif setelah tekan-tahan. Tanpa ini
+        // usapan vertikal yang dimulai di atas teks memindahkan baris alih-alih
+        // menggulir halaman.
+        armed: event.pointerType !== 'touch',
+        timer: null,
       };
+      if (drag.touch) {
+        drag.timer = setTimeout(() => {
+          if (dragRef.current !== drag) return;
+          drag.armed = true;
+          drag.timer = null;
+          drag.el.classList.add('is-armed');
+        }, 280);
+      }
+      dragRef.current = drag;
     };
 
     const move = (event) => {
@@ -849,9 +886,17 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       if (!drag || event.pointerId !== drag.id) return;
       const dx = event.clientX - drag.x;
       const dy = event.clientY - drag.y;
-      const min = drag.touch ? 12 : 4;
+      // Usapan sebelum tekan-tahan selesai = niat menggulir, bukan menyeret.
+      if (drag.touch && !drag.armed) {
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+        clearPress(drag);
+        dragRef.current = null;
+        return;
+      }
+      const min = drag.touch ? 2 : 4;
       if (!drag.started) {
         if (Math.abs(dx) < min && Math.abs(dy) < min) return;
+        clearPress(drag);
         drag.started = true;
         drag.el.classList.add('is-dragging');
         const stage = drag.el.closest('.page-stage');
@@ -899,6 +944,20 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       const drag = dragRef.current;
       if (!drag || (event && event.pointerId !== drag.id)) return;
       dragRef.current = null;
+      clearPress(drag);
+      const wasArmed = drag.touch && drag.armed;
+      drag.el.classList.remove('is-armed');
+      // Tekan-tahan tanpa geser bukan niat mengetik: jangan sampai papan ketik
+      // terbuka karena sentuhan panjang dianggap klik.
+      if (wasArmed && !drag.started) {
+        const block = (click) => {
+          click.preventDefault();
+          click.stopPropagation();
+          drag.el.removeEventListener('click', block, true);
+        };
+        drag.el.addEventListener('click', block, true);
+        setTimeout(() => drag.el.removeEventListener('click', block, true), 500);
+      }
       drawGuides(null, null);
       drag.el.classList.remove('is-dragging');
       const stage = drag.el.closest('.page-stage');
@@ -913,15 +972,26 @@ export default function CanvasEditor({ doc, kind, flash, onDirty, onClean, onSav
       bump();
     };
 
+    // Selama seret sentuh sudah aktif, gulir dinetralkan. Kalau tidak, Chrome
+    // menganggap usapan sebagai pan dan mengirim `pointercancel` di tengah jalan.
+    const blockScroll = (event) => {
+      const drag = dragRef.current;
+      if (drag && drag.touch && drag.armed && event.cancelable) event.preventDefault();
+    };
+
     target.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
+    window.addEventListener('touchmove', blockScroll, { passive: false });
     return () => {
+      const drag = dragRef.current;
+      if (drag) clearPress(drag);
       target.removeEventListener('pointerdown', down);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
+      window.removeEventListener('touchmove', blockScroll);
     };
   }, [doc, drawGuides, markDirty, pushHistory, z]);
 
