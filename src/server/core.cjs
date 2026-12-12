@@ -312,6 +312,20 @@ function requireDoc(id, userId) {
   return doc;
 }
 
+/**
+ * Font asli yang tertanam di PDF, untuk ditampilkan editor.
+ *
+ * `PDFDocument` adalah kelas dengan static `load`; bila route mengaksesnya lewat
+ * proxy `core`, setiap fungsi diikat ke objek core dan static method-nya hilang
+ * (`PDFDocument.load` jadi undefined). Karena itu pekerjaan ini tinggal di sini.
+ */
+async function fontBytes(doc, fontId) {
+  const pdf = await PDFDocument.load(Buffer.from(doc.original));
+  const faces = embeddedFaces(pdf);
+  const match = [...faces.values()].find((face) => face.id === fontId);
+  return match ? match.bytes : null;
+}
+
 module.exports = {
   db,
   run,
@@ -338,6 +352,7 @@ module.exports = {
   detectMime,
   ownDoc,
   requireDoc,
+  fontBytes,
   engine,
   deps,
   pdfExport,

@@ -10,6 +10,7 @@ const { PDFDocument, PDFName, rgb, StandardFonts, pushGraphicsState, popGraphics
 const fs = require('node:fs');
 const fontkit = require('@pdf-lib/fontkit');
 const { editNative, pageFrame } = require('./lib/pdf-text.cjs');
+const { embeddedFaces, fontCovers } = require('./lib/pdf-fonts.cjs');
 const positioning = require('./positioned.cjs');
 const glyphs = require('./glyphs.cjs');
 
@@ -132,22 +133,62 @@ async function buildPdf(doc, deps, dataDir, pageNumber) {
 
   const sourcePdf = out;
   let facesById;
-  const native = !rebuilt ? await editNative(Buffer.from(doc.original), pages, out) : null;
+  if (doc.mime === 'application/pdf' && pages.some(p => p.items?.some(i => i.fontId))) {
+    try {
+      facesById = new Map([...embeddedFaces(sourcePdf).values()].map(f => [f.id, f]));
+    } catch {
+      facesById = new Map();
+    }
+  }
+  const native = !rebuilt ? await editNative(Buffer.from(doc.original), pages, out, (item) => {
+    if (!item.fontId) return false;
+    const face = facesById?.get(item.fontId);
+    if (!face) return false;
+    return !fontCovers(face, item.text);
+  }) : null;
   if (native && pages.some(p => p.method === 'Teks PDF' && p.items.some(i => i.edited))) {
     out = await PDFDocument.load(native.bytes);
   }
   out.registerFontkit(fontkit);
   const fonts = new Map();
+  // Liberation Sans bawaan pdfjs: jenis huruf yang sama dengan sebagian besar PDF
+  // kantor, dipakai ketika font asli dokumen tidak bisa disematkan ulang.
+  const styleFont = async (style) => {
+    const variant = { '': 'Regular', b: 'Bold', i: 'Italic', bi: 'BoldItalic' }[style];
+    const key = 'std:' + variant;
+    if (!fonts.has(key)) {
+      const bytes = fs.readFileSync(require.resolve('pdfjs-dist/standard_fonts/LiberationSans-' + variant + '.ttf'));
+      fonts.set(key, await out.embedFont(bytes, { subset: true }));
+      fonts.set(key + ':chars', new Set(fonts.get(key).getCharacterSet()));
+    }
+    return fonts.get(key);
+  };
   const fontFor = async (item, style, text) => {
     const family = familyOf(item);
     const key = family + ':' + style;
     if (!fonts.has(key)) fonts.set(key, await out.embedFont(BASE[family][style] || BASE[family]['']));
     let base = fonts.get(key);
     if (item.fontId) {
-      if (!facesById) facesById = new Map([...require('./lib/pdf-fonts.cjs').embeddedFaces(sourcePdf).values()].map(f => [f.id,f]));
+      if (!facesById) facesById = new Map([...embeddedFaces(sourcePdf).values()].map(f => [f.id,f]));
       const face = facesById.get(item.fontId);
       if (face) {
-        if (!fonts.has(face.id)) fonts.set(face.id, await out.embedFont(face.bytes,{subset:true}));
+        if (!fonts.has(face.id)) {
+          let embedded = null;
+          if (face.usable) {
+            try {
+              embedded = await out.embedFont(face.bytes, { subset: true });
+            } catch {
+              embedded = null;
+            }
+          }
+          if (!embedded && family === 'helvetica') {
+            // Sebagian penulis PDF membuang tabel `post`/metrik lain dari subset
+            // font, sehingga pdf-lib gagal saat menyematkannya (galat baru muncul
+            // di `save`). Liberation Sans bawaan adalah jenis huruf yang sama.
+            embedded = await styleFont(style);
+          }
+          fonts.set(face.id, embedded || base);
+        }
         base = fonts.get(face.id);
       }
     }
@@ -157,14 +198,9 @@ async function buildPdf(doc, deps, dataDir, pageNumber) {
       const alternate = !supported.has(char.codePointAt(0));
       let font = base;
       if (alternate) {
+        font = await styleFont(style);
         const variant = { '': 'Regular', b: 'Bold', i: 'Italic', bi: 'BoldItalic' }[style];
-        if (!fonts.has(variant)) {
-          const bytes = fs.readFileSync(require.resolve('pdfjs-dist/standard_fonts/LiberationSans-' + variant + '.ttf'));
-          fonts.set(variant, await out.embedFont(bytes, { subset: true }));
-          fonts.set(variant + '-chars', new Set(fonts.get(variant).getCharacterSet()));
-        }
-        font = fonts.get(variant);
-        if (!fonts.get(variant + '-chars').has(char.codePointAt(0))) {
+        if (!fonts.get('std:' + variant + ':chars').has(char.codePointAt(0))) {
           throw Error('Font dokumen dan font pengganti tidak memuat karakter ' + char + '.');
         }
       }
